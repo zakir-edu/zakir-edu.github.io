@@ -531,39 +531,35 @@
 
                 <!-- File Upload Drag & Drop Zone -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">اختر الملف من جهازك (أو اسحبه هنا):</label>
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">اختر الملفات من جهازك — يمكنك اختيار أكثر من ملف أو صورة في نفس الوقت (أو اسحبهم هنا):</label>
                     <div 
                         id="drop-zone"
                         onclick="document.getElementById('device-file-input').click()"
                         class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 rounded-2xl p-6 text-center cursor-pointer transition bg-slate-50/60 dark:bg-slate-800/40"
                     >
-                        <input type="file" id="device-file-input" class="hidden" onchange="handleFileSelection(event)">
+                        <input type="file" id="device-file-input" class="hidden" multiple onchange="handleFileSelection(event)">
                         <div id="dropzone-default-view">
                             <div class="w-12 h-12 rounded-2xl bg-teal-100 dark:bg-teal-900/50 text-teal-600 dark:text-teal-400 flex items-center justify-center mx-auto mb-2 text-xl">
                                 <i id="dropzone-icon" class="fa-solid fa-file-arrow-up"></i>
                             </div>
                             <p id="dropzone-title" class="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
-                                اضغط هنا لاختيار ملف من جهازك أو الهاتف
+                                اضغط هنا لاختيار ملف أو أكثر من جهازك أو الهاتف
                             </p>
                             <p id="dropzone-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                                 يدعم PDF، Word، PowerPoint، الصور (PNG, JPG)، والفيديوهات (MP4, WebM)
                             </p>
                         </div>
 
-                        <!-- Selected File Preview Box -->
-                        <div id="selected-file-box" class="hidden text-right bg-white dark:bg-slate-900 p-3 rounded-xl border border-teal-500/40 flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 overflow-hidden">
-                                <div class="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 flex items-center justify-center shrink-0">
-                                    <i class="fa-solid fa-circle-check text-lg"></i>
-                                </div>
-                                <div class="truncate">
-                                    <p id="selected-file-name" class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white truncate"></p>
-                                    <p id="selected-file-size" class="text-[11px] font-semibold text-teal-600 dark:text-teal-400"></p>
-                                </div>
+                        <!-- Selected Files Preview Box (supports selecting several files at once) -->
+                        <div id="selected-file-box" class="hidden text-right bg-white dark:bg-slate-900 p-3 rounded-xl border border-teal-500/40">
+                            <div class="flex items-center justify-between gap-3 mb-2">
+                                <p id="selected-files-summary" class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white"></p>
+                                <button type="button" onclick="clearSelectedFile(event)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 hover:bg-rose-100 text-xs font-bold shrink-0 transition">
+                                    <i class="fa-solid fa-trash-can ml-1"></i> إزالة الكل
+                                </button>
                             </div>
-                            <button type="button" onclick="clearSelectedFile(event)" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 hover:bg-rose-100 text-xs font-bold shrink-0 transition">
-                                <i class="fa-solid fa-trash-can ml-1"></i> إزالة
-                            </button>
+                            <div id="selected-files-list" class="space-y-1.5 max-h-44 overflow-y-auto pl-1"></div>
+                            <p class="text-[11px] text-slate-400 mt-2">يمكنك الضغط على منطقة الاختيار مرة أخرى لإضافة ملفات أخرى قبل الرفع.</p>
                         </div>
                     </div>
                 </div>
@@ -936,7 +932,7 @@
         let isOwnerLoggedIn = false;
         let currentTypeFilter = 'all';
         let showFavoritesOnly = false;
-        let selectedDeviceFile = null;
+        let selectedDeviceFiles = [];
         let favoriteIds = new Set();
         let sessionBlobCache = {}; // Maps docId -> { blobUrl, dataUrl, uint8Array, mimeType }
         let pendingDeleteId = null;
@@ -2015,56 +2011,95 @@
             if (type === 'file') {
                 fileInput.accept = ".pdf,.doc,.docx,.ppt,.pptx,.txt,.xls,.xlsx";
                 icon.className = "fa-solid fa-file-pdf text-rose-500";
-                title.textContent = "اضغط لاختيار ملف PDF أو مذكرة Word / PowerPoint";
-                subtitle.textContent = "يدعم جميع صيغ الملفات والمذكرات الدراسية";
+                title.textContent = "اضغط لاختيار ملفات PDF أو مذكرات Word / PowerPoint";
+                subtitle.textContent = "يدعم جميع صيغ الملفات — يمكنك اختيار أكثر من ملف في نفس الوقت";
             } else if (type === 'image') {
                 fileInput.accept = "image/*";
                 icon.className = "fa-solid fa-image text-sky-500";
-                title.textContent = "اضغط لاختيار صورة طبية أو مخطط توضيحي من جهازك";
-                subtitle.textContent = "يتم ضغط وحفظ الصور سحابياً بجودة عالية لتظهر لكل الطلاب";
+                title.textContent = "اضغط لاختيار صورة أو أكثر من جهازك";
+                subtitle.textContent = "يمكنك اختيار عدة صور مرة واحدة — يتم ضغطها وحفظها سحابياً بجودة عالية لتظهر لكل الطلاب";
             } else if (type === 'video') {
                 fileInput.accept = "video/*";
                 icon.className = "fa-solid fa-video text-amber-500";
-                title.textContent = "اضغط لاختيار فيديو شرح من جهازك أو الهاتف";
-                subtitle.textContent = "يدعم MP4, WebM, MOV مع مشغل فيديو مدمج";
+                title.textContent = "اضغط لاختيار فيديو أو أكثر من جهازك أو الهاتف";
+                subtitle.textContent = "يدعم MP4, WebM, MOV مع مشغل فيديو مدمج — يمكنك اختيار أكثر من فيديو";
             }
         }
 
         function handleFileSelection(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            processSelectedFile(file);
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            addSelectedFiles(files);
+            // Reset the input so the same files can be picked again and more can be added
+            event.target.value = '';
         }
 
-        function processSelectedFile(file) {
-            selectedDeviceFile = file;
-            const sizeMB = (file.size / (1024 * 1024)).toFixed(2) + " MB";
+        // Adds newly picked files to the current selection (multi-file upload support)
+        function addSelectedFiles(files) {
+            (files || []).forEach(f => { if (f) selectedDeviceFiles.push(f); });
+            if (selectedDeviceFiles.length) {
+                const first = selectedDeviceFiles[0];
+                if (first.type.startsWith('image/')) {
+                    document.querySelector('input[name="mediaType"][value="image"]').checked = true;
+                } else if (first.type.startsWith('video/')) {
+                    document.querySelector('input[name="mediaType"][value="video"]').checked = true;
+                } else {
+                    document.querySelector('input[name="mediaType"][value="file"]').checked = true;
+                }
 
-            if (file.type.startsWith('image/')) {
-                document.querySelector('input[name="mediaType"][value="image"]').checked = true;
-            } else if (file.type.startsWith('video/')) {
-                document.querySelector('input[name="mediaType"][value="video"]').checked = true;
-            } else {
-                document.querySelector('input[name="mediaType"][value="file"]').checked = true;
+                const titleInput = document.getElementById('material-title');
+                if (!titleInput.value.trim()) {
+                    titleInput.value = first.name.replace(/\.[^/.]+$/, "");
+                }
             }
+            renderSelectedFiles();
+        }
 
-            const titleInput = document.getElementById('material-title');
-            if (!titleInput.value.trim()) {
-                titleInput.value = file.name.replace(/\.[^/.]+$/, "");
+        function renderSelectedFiles() {
+            const box = document.getElementById('selected-file-box');
+            const defView = document.getElementById('dropzone-default-view');
+            const list = document.getElementById('selected-files-list');
+            const summary = document.getElementById('selected-files-summary');
+            if (!box || !list || !summary) return;
+            if (!selectedDeviceFiles.length) {
+                box.classList.add('hidden');
+                defView.classList.remove('hidden');
+                list.innerHTML = '';
+                return;
             }
+            defView.classList.add('hidden');
+            box.classList.remove('hidden');
+            const totalMB = (selectedDeviceFiles.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024)).toFixed(2);
+            summary.textContent = selectedDeviceFiles.length === 1
+                ? `تم اختيار ملف واحد — الحجم: ${totalMB} MB`
+                : `تم اختيار ${selectedDeviceFiles.length} ملفات — الحجم الكلي: ${totalMB} MB`;
+            list.innerHTML = selectedDeviceFiles.map((f, i) => {
+                const sizeMB = (f.size / (1024 * 1024)).toFixed(2) + " MB";
+                const icon = f.type.startsWith('image/') ? 'fa-image text-sky-500'
+                    : (f.type.startsWith('video/') ? 'fa-video text-amber-500' : 'fa-file-lines text-rose-500');
+                return `<div class="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 rounded-lg px-2.5 py-1.5">
+                    <div class="flex items-center gap-2 overflow-hidden">
+                        <i class="fa-solid ${icon} shrink-0"></i>
+                        <span class="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 truncate">${escapeHtml(f.name)}</span>
+                        <span class="text-[10px] font-semibold text-teal-600 dark:text-teal-400 shrink-0">${sizeMB}</span>
+                    </div>
+                    <button type="button" onclick="removeSelectedFile(${i}, event)" class="text-rose-500 hover:text-rose-600 text-sm font-bold shrink-0 px-1.5" title="إزالة هذا الملف"><i class="fa-solid fa-xmark"></i></button>
+                </div>`;
+            }).join('');
+        }
 
-            document.getElementById('dropzone-default-view').classList.add('hidden');
-            document.getElementById('selected-file-box').classList.remove('hidden');
-            document.getElementById('selected-file-name').textContent = file.name;
-            document.getElementById('selected-file-size').textContent = `الحجم: ${sizeMB}`;
+        function removeSelectedFile(index, event) {
+            if (event) event.stopPropagation();
+            selectedDeviceFiles.splice(index, 1);
+            renderSelectedFiles();
         }
 
         function clearSelectedFile(event) {
             if (event) event.stopPropagation();
-            selectedDeviceFile = null;
-            document.getElementById('device-file-input').value = '';
-            document.getElementById('dropzone-default-view').classList.remove('hidden');
-            document.getElementById('selected-file-box').classList.add('hidden');
+            selectedDeviceFiles = [];
+            const input = document.getElementById('device-file-input');
+            if (input) input.value = '';
+            renderSelectedFiles();
         }
 
         function setupDragAndDrop() {
@@ -2090,7 +2125,7 @@
             dropZone.addEventListener('drop', (e) => {
                 const files = e.dataTransfer.files;
                 if (files && files.length > 0) {
-                    processSelectedFile(files[0]);
+                    addSelectedFiles(Array.from(files));
                 }
             });
         }
@@ -2244,71 +2279,132 @@
                 }
             };
 
+            const filesToUpload = selectedDeviceFiles.slice();
+            const chosenMediaType = document.querySelector('input[name="mediaType"]:checked').value;
+            const baseTitle = document.getElementById('material-title').value.trim();
+            const subject = document.getElementById('material-subject').value.trim();
+            const year = document.getElementById('material-year').value;
+            const department = document.getElementById('material-dept').value;
+            const description = document.getElementById('material-desc').value.trim() || "محتوى دراسي مضاف بواسطة إدارة منصة ذاكر لطلاب المعهد الفني الصحي.";
+            const externalUrl = document.getElementById('material-external-url').value.trim();
+            const pinned = document.getElementById('material-pinned').checked;
+
+            if (!filesToUpload.length && !externalUrl && chosenMediaType !== 'image') {
+                showToast("يرجى اختيار ملف من جهازك أو إدخال رابط الملف أولاً!");
+                return;
+            }
+
             submitBtn.disabled = true;
-            submitText.textContent = "جاري الرفع والحفظ السحابي...";
-            setUploadProgress(5, "جاري بدء عملية الحفظ السحابي...");
+            submitText.textContent = filesToUpload.length > 1 ? `جاري رفع ${filesToUpload.length} ملفات...` : "جاري الرفع والحفظ السحابي...";
+            setUploadProgress(2, "جاري بدء عملية الحفظ السحابي...");
 
             try {
-                const mediaType = document.querySelector('input[name="mediaType"]:checked').value;
-                const title = document.getElementById('material-title').value.trim();
-                const subject = document.getElementById('material-subject').value.trim();
-                const year = document.getElementById('material-year').value;
-                const department = document.getElementById('material-dept').value;
-                const description = document.getElementById('material-desc').value.trim() || "محتوى دراسي مضاف بواسطة إدارة منصة ذاكر لطلاب المعهد الفني الصحي.";
-                const externalUrl = document.getElementById('material-external-url').value.trim();
-                const pinned = document.getElementById('material-pinned').checked;
-
-                if (!selectedDeviceFile && !externalUrl && mediaType !== 'image') {
-                    showToast("يرجى اختيار ملف من جهازك أو إدخال رابط الملف أولاً!");
-                    submitBtn.disabled = false;
-                    submitText.textContent = "رفع وحفظ في السحابة و Drive";
-                    progressBox.classList.add('hidden');
-                    return;
-                }
-
                 // Wait for the admin session so the upload is saved to Supabase for all students
                 await ensureCloudAuthReady();
 
-                const docId = "mat_" + Date.now();
-                let cloudFileUrl = externalUrl || null;
-                let driveFileId = extractGoogleDriveFileId(externalUrl) || null;
-                let fileName = title;
-                let fileSize = "1.2 MB";
-                let storagePath = '';
-                let detectedMimeType = 'application/octet-stream';
+                const nowFormatted = new Date().toLocaleDateString('ar-EG', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-                if (selectedDeviceFile) {
+                // Saves one saved item (cloud row or local fallback) into the materials list
+                const saveItemRecord = async ({ docId, itemTitle, kind, uiType, cloudFileUrl, driveFileId, storagePath, fileName, detectedMimeType, sizeBytes }) => {
+                    if (currentUser && sb) {
+                        const { data: inserted, error: insErr } = await sb.from('materials').insert({
+                            title: itemTitle,
+                            description: description,
+                            specialty: department,
+                            subject: subject,
+                            year: year,
+                            kind: kind,
+                            file_url: cloudFileUrl || null,
+                            file_path: storagePath || '',
+                            size_bytes: sizeBytes || 0,
+                            pinned: pinned,
+                            favorite: false,
+                            meta: {
+                                uiType: uiType,
+                                fileName: fileName,
+                                mimeType: detectedMimeType,
+                                driveFileId: driveFileId || null
+                            }
+                        }).select().single();
+                        if (insErr) throw insErr;
+                        const savedItem = mapRowToItem(inserted);
+                        if (sessionBlobCache[docId]) sessionBlobCache[savedItem.id] = sessionBlobCache[docId];
+                        materials.unshift(savedItem);
+                    } else {
+                        materials.unshift({
+                            id: docId,
+                            title: itemTitle,
+                            subject,
+                            year,
+                            department,
+                            type: uiType,
+                            size: ((sizeBytes || 0) / (1024 * 1024)).toFixed(2) + " MB",
+                            date: nowFormatted,
+                            createdAt: Date.now(),
+                            pinned,
+                            description,
+                            fileUrl: cloudFileUrl || null,
+                            driveFileId: driveFileId || null,
+                            fileName: fileName,
+                            mimeType: detectedMimeType,
+                            favorite: false
+                        });
+                    }
+                };
+
+                // Uploads ONE device file end-to-end: compress -> local preview cache ->
+                // owner Google Drive (if configured) -> Supabase Storage -> save its record.
+                // Each file gets its own title and its own kind from its real type, so a
+                // mixed batch (images + PDFs + videos) is stored correctly.
+                const uploadOneFile = async (originalFile, index, total) => {
+                    const perFileProgress = (localPct, text) => {
+                        const globalPct = Math.min(99, Math.round(((index + localPct / 100) / total) * 100));
+                        setUploadProgress(globalPct, total > 1 ? `ملف ${index + 1} من ${total}: ${text}` : text);
+                    };
+
+                    let file = originalFile;
+                    const docId = "mat_" + Date.now() + "_" + index;
+
                     // Automatic compression for files larger than 1 MB, before any
                     // caching/upload step, so the preview, Drive, Supabase Storage
                     // and the stored size all use the compressed file.
-                    if (selectedDeviceFile.size > COMPRESS_LIMIT_BYTES) {
-                        setUploadProgress(8, "جاري ضغط الملف الكبير لتوفير مساحة التخزين...");
-                        const compResult = await compressFileIfNeeded(selectedDeviceFile);
+                    if (file.size > COMPRESS_LIMIT_BYTES) {
+                        perFileProgress(8, "جاري ضغط الملف الكبير لتوفير مساحة التخزين...");
+                        const compResult = await compressFileIfNeeded(file);
                         if (compResult.compressed) {
                             const fromMB = (compResult.fromSize / (1024 * 1024)).toFixed(2);
                             const toMB = (compResult.toSize / (1024 * 1024)).toFixed(2);
                             const savedPct = Math.max(0, Math.round((1 - compResult.toSize / compResult.fromSize) * 100));
-                            showToast(`تم ضغط الملف: من ${fromMB} MB إلى ${toMB} MB (وفّرت ${savedPct}%)`);
+                            showToast(`تم ضغط «${file.name}»: من ${fromMB} MB إلى ${toMB} MB (وفّرت ${savedPct}%)`);
                         } else if (compResult.incompressible) {
-                            showToast("ملفات PDF والفيديو لا يمكن ضغطها داخل المتصفح — ستُرفع كما هي");
+                            showToast(`«${file.name}»: ملفات PDF والفيديو لا يمكن ضغطها داخل المتصفح — ستُرفع كما هي`);
                         }
-                        selectedDeviceFile = compResult.file;
+                        file = compResult.file;
                     }
 
-                    fileName = selectedDeviceFile.name;
-                    detectedMimeType = selectedDeviceFile.type || (fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
-                    fileSize = (selectedDeviceFile.size / (1024 * 1024)).toFixed(2) + " MB";
+                    const fileName = file.name;
+                    const detectedMimeType = file.type || (fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+                    const kind = detectedMimeType.startsWith('image/') ? 'image' : (detectedMimeType.startsWith('video/') ? 'video' : 'pdf');
+                    const uiType = kind === 'image' ? 'image' : (kind === 'video' ? 'video' : 'file');
+                    const nameWithoutExt = fileName.replace(/\.[^/.]+$/, "");
+                    const itemTitle = total === 1
+                        ? (baseTitle || nameWithoutExt)
+                        : (baseTitle ? `${baseTitle} (${index + 1})` : nameWithoutExt);
+
+                    let cloudFileUrl = null;
+                    let driveFileId = null;
+                    let storagePath = '';
 
                     // Step 1: Cache the file locally for immediate zero-latency preview
-                    setUploadProgress(12, "جاري قراءة وتجهيز الملف المرفق...");
+                    perFileProgress(12, "جاري قراءة وتجهيز الملف المرفق...");
                     try {
-                        const fileBuf = await selectedDeviceFile.arrayBuffer();
+                        const fileBuf = await file.arrayBuffer();
                         sessionBlobCache[docId] = {
-                            blobUrl: URL.createObjectURL(selectedDeviceFile),
+                            blobUrl: URL.createObjectURL(file),
                             dataUrl: null,
                             uint8Array: new Uint8Array(fileBuf),
                             mimeType: detectedMimeType,
-                            blob: selectedDeviceFile
+                            blob: file
                         };
                     } catch (cacheErr) {
                         console.warn("Local preview cache:", cacheErr);
@@ -2317,7 +2413,9 @@
                     // Step 2: Try uploading directly to the Owner's Google Drive if configured
                     if (driveConfig.scriptUrl || driveConfig.accessToken) {
                         try {
-                            const driveResult = await uploadFileToOwnerGoogleDrive(selectedDeviceFile, setUploadProgress);
+                            const driveResult = await uploadFileToOwnerGoogleDrive(file, (p, t) => {
+                                perFileProgress(Math.max(15, Math.min(75, p || 15)), t || "جاري الرفع إلى Google Drive...");
+                            });
                             if (driveResult && driveResult.driveFileId) {
                                 driveFileId = driveResult.driveFileId;
                                 cloudFileUrl = driveResult.viewUrl;
@@ -2330,10 +2428,10 @@
                     // Step 3: Upload the file to Supabase Storage so any student can open it permanently
                     if (!driveFileId) {
                         if (sb) {
-                            setUploadProgress(35, "جاري رفع الملف إلى التخزين السحابي الدائم...");
+                            perFileProgress(35, "جاري رفع الملف إلى التخزين السحابي الدائم...");
                             const ext = (fileName.split('.').pop() || '').toLowerCase();
                             storagePath = Date.now() + "-" + Math.random().toString(36).slice(2, 10) + (ext && ext !== fileName.toLowerCase() ? "." + ext : "");
-                            const { error: storageErr } = await sb.storage.from('materials').upload(storagePath, selectedDeviceFile, {
+                            const { error: storageErr } = await sb.storage.from('materials').upload(storagePath, file, {
                                 cacheControl: '3600',
                                 upsert: false,
                                 contentType: detectedMimeType || undefined
@@ -2341,74 +2439,86 @@
                             if (storageErr) throw storageErr;
                             const { data: pub } = sb.storage.from('materials').getPublicUrl(storagePath);
                             cloudFileUrl = pub.publicUrl;
-                            setUploadProgress(80, "تم رفع الملف بنجاح، جاري حفظ بياناته...");
+                            perFileProgress(80, "تم رفع الملف بنجاح، جاري حفظ بياناته...");
                         } else {
                             // Offline fallback: keep the file as a local data URL for this session only
-                            cloudFileUrl = await fileToDataUrl(selectedDeviceFile);
+                            cloudFileUrl = await fileToDataUrl(file);
                         }
                     }
-                } else if (mediaType === 'image' && !cloudFileUrl) {
-                    cloudFileUrl = createMedicalDiagramSVG(title, `${department} - ${year}`, "#0d9488");
-                    detectedMimeType = 'image/svg+xml';
-                }
 
-                setUploadProgress(95, "جاري تثبيت بيانات الملف ومزامنتها لجميع الطلاب...");
-                const nowFormatted = new Date().toLocaleDateString('ar-EG', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                    perFileProgress(95, "جاري تثبيت بيانات الملف ومزامنتها لجميع الطلاب...");
+                    await saveItemRecord({
+                        docId,
+                        itemTitle,
+                        kind,
+                        uiType,
+                        cloudFileUrl,
+                        driveFileId,
+                        storagePath,
+                        fileName,
+                        detectedMimeType,
+                        sizeBytes: file.size
+                    });
+                };
 
-                if (currentUser && sb) {
-                    const { data: inserted, error: insErr } = await sb.from('materials').insert({
-                        title: title,
-                        description: description,
-                        specialty: department,
-                        subject: subject,
-                        year: year,
-                        kind: mediaType === 'image' ? 'image' : (mediaType === 'video' ? 'video' : 'pdf'),
-                        file_url: cloudFileUrl || null,
-                        file_path: storagePath || '',
-                        size_bytes: selectedDeviceFile ? selectedDeviceFile.size : 0,
-                        pinned: pinned,
-                        favorite: false,
-                        meta: {
-                            uiType: mediaType,
-                            fileName: fileName,
-                            mimeType: detectedMimeType,
-                            driveFileId: driveFileId || null
+                if (filesToUpload.length) {
+                    // Multi-file path: upload every selected file, one after another,
+                    // and keep going even if one of them fails.
+                    let okCount = 0;
+                    const failedNames = [];
+                    for (let i = 0; i < filesToUpload.length; i++) {
+                        try {
+                            await uploadOneFile(filesToUpload[i], i, filesToUpload.length);
+                            okCount++;
+                        } catch (fileErr) {
+                            console.error("Upload failed for file:", filesToUpload[i].name, fileErr);
+                            failedNames.push(filesToUpload[i].name);
                         }
-                    }).select().single();
-                    if (insErr) throw insErr;
-                    const savedItem = mapRowToItem(inserted);
-                    if (sessionBlobCache[docId]) sessionBlobCache[savedItem.id] = sessionBlobCache[docId];
-                    materials.unshift(savedItem);
+                    }
+                    renderMaterials();
+                    updateStats();
+                    if (okCount > 0) {
+                        setUploadProgress(100, "تم الحفظ في السحابة بنجاح!");
+                        showToast(filesToUpload.length === 1
+                            ? "تم رفع وحفظ الملف بشكل دائم في السحابة! يمكن لجميع الطلاب رؤيته وفتحه الآن."
+                            : `تم رفع ${okCount} من ${filesToUpload.length} ملفات بنجاح وحفظها في السحابة!`);
+                        if (failedNames.length) {
+                            showToast(`تعذر رفع ${failedNames.length} ملف: ${failedNames.join('، ')}`);
+                        }
+                        closeUploadModal();
+                    } else {
+                        showToast("حدث خطأ أثناء الرفع: تأكد من الاتصال بالإنترنت وحاول مرة أخرى.");
+                    }
+                } else {
+                    // No device files: a single item from an external link, or the
+                    // generated diagram placeholder for the image type (original behavior).
+                    const docId = "mat_" + Date.now();
+                    let cloudFileUrl = externalUrl || null;
+                    let driveFileId = extractGoogleDriveFileId(externalUrl) || null;
+                    let detectedMimeType = 'application/octet-stream';
+                    if (chosenMediaType === 'image' && !cloudFileUrl) {
+                        cloudFileUrl = createMedicalDiagramSVG(baseTitle, `${department} - ${year}`, "#0d9488");
+                        detectedMimeType = 'image/svg+xml';
+                    }
+                    setUploadProgress(95, "جاري تثبيت بيانات الملف ومزامنتها لجميع الطلاب...");
+                    await saveItemRecord({
+                        docId,
+                        itemTitle: baseTitle,
+                        kind: chosenMediaType === 'image' ? 'image' : (chosenMediaType === 'video' ? 'video' : 'pdf'),
+                        uiType: chosenMediaType,
+                        cloudFileUrl,
+                        driveFileId,
+                        storagePath: '',
+                        fileName: baseTitle,
+                        detectedMimeType,
+                        sizeBytes: 0
+                    });
                     renderMaterials();
                     updateStats();
                     setUploadProgress(100, "تم الحفظ في السحابة بنجاح!");
-                    showToast("تم رفع وحفظ الملف بشكل دائم في السحابة! يمكن لجميع الطلاب رؤيته وفتحه الآن.");
-                } else {
-                    const newMaterial = {
-                        id: docId,
-                        title,
-                        subject,
-                        year,
-                        department,
-                        type: mediaType,
-                        size: fileSize,
-                        date: nowFormatted,
-                        createdAt: Date.now(),
-                        pinned,
-                        description,
-                        fileUrl: cloudFileUrl || null,
-                        driveFileId: driveFileId || null,
-                        fileName: fileName,
-                        mimeType: detectedMimeType,
-                        favorite: false
-                    };
-                    materials.unshift(newMaterial);
-                    renderMaterials();
-                    updateStats();
                     showToast("تم نشر المحتوى بنجاح!");
+                    closeUploadModal();
                 }
-
-                closeUploadModal();
             } catch (err) {
                 console.error("Error uploading material:", err);
                 showToast("حدث خطأ أثناء الرفع: تأكد من الاتصال بالإنترنت وحاول مرة أخرى.");
@@ -3030,6 +3140,7 @@
             updateUploadDropzone,
             handleFileSelection,
             clearSelectedFile,
+            removeSelectedFile,
             handleMaterialUpload,
             renderMaterials,
             clearFilters,
