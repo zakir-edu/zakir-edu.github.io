@@ -951,6 +951,21 @@
         let isTimerRunning = false;
 
         // Escape HTML helper to prevent XSS or broken attributes
+        // Normalizes Arabic text for search: unifies alef/hamza forms (أ إ آ → ا),
+        // teh marbuta (ة → ه), alef maksura (ى → ي), and strips diacritics and
+        // tatweel, so searching «احصاء» also finds «إحصاء» and vice versa.
+        function normalizeForSearch(text) {
+            return String(text || '')
+                .toLowerCase()
+                .replace(/[ً-ْٰـ]/g, '')
+                .replace(/[أإآٱ]/g, 'ا')
+                .replace(/ؤ/g, 'و')
+                .replace(/ئ/g, 'ي')
+                .replace(/ة/g, 'ه')
+                .replace(/ى/g, 'ي')
+                .trim();
+        }
+
         function escapeHtml(str) {
             if (!str) return '';
             return String(str)
@@ -1732,7 +1747,7 @@
 
         // Render Materials Grid
         function renderMaterials() {
-            const searchQuery = document.getElementById('search-input').value.trim().toLowerCase();
+            const searchQuery = normalizeForSearch(document.getElementById('search-input').value);
             const yearValue = document.getElementById('year-filter').value;
             const deptValue = document.getElementById('dept-filter').value;
 
@@ -1741,11 +1756,11 @@
                 const matchesYear = yearValue === 'all' || item.year === yearValue;
                 const matchesDept = deptValue === 'all' || item.department === deptValue;
                 const matchesFav = !showFavoritesOnly || item.favorite;
-                const matchesSearch = !searchQuery || 
-                    (item.title && item.title.toLowerCase().includes(searchQuery)) ||
-                    (item.subject && item.subject.toLowerCase().includes(searchQuery)) ||
-                    (item.department && item.department.toLowerCase().includes(searchQuery)) ||
-                    (item.description && item.description.toLowerCase().includes(searchQuery));
+                const matchesSearch = !searchQuery ||
+                    normalizeForSearch(item.title).includes(searchQuery) ||
+                    normalizeForSearch(item.subject).includes(searchQuery) ||
+                    normalizeForSearch(item.department).includes(searchQuery) ||
+                    normalizeForSearch(item.description).includes(searchQuery);
 
                 return matchesType && matchesYear && matchesDept && matchesFav && matchesSearch;
             });
