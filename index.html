@@ -3,16 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Security: Content Security Policy (meta delivery — GitHub Pages cannot send custom headers) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' https://docs.google.com https://drive.google.com https://www.youtube.com https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob: https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>ذاكر | منصة طلاب المعهد الفني الصحي</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Cairo -->
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <!-- Font Awesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" referrerpolicy="no-referrer">
     <!-- PDF.js for Direct In-Browser PDF Rendering on Mobile & Desktop -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 
     <script>
         if (window['pdfjsLib']) {
@@ -537,7 +540,7 @@
                         onclick="document.getElementById('device-file-input').click()"
                         class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 rounded-2xl p-6 text-center cursor-pointer transition bg-slate-50/60 dark:bg-slate-800/40"
                     >
-                        <input type="file" id="device-file-input" class="hidden" multiple onchange="handleFileSelection(event)">
+                        <input type="file" id="device-file-input" class="hidden" multiple accept=".pdf,image/*,video/*" onchange="handleFileSelection(event)">
                         <div id="dropzone-default-view">
                             <div class="w-12 h-12 rounded-2xl bg-teal-100 dark:bg-teal-900/50 text-teal-600 dark:text-teal-400 flex items-center justify-center mx-auto mb-2 text-xl">
                                 <i id="dropzone-icon" class="fa-solid fa-file-arrow-up"></i>
@@ -2049,9 +2052,27 @@
             event.target.value = '';
         }
 
+        // Upload safety: only study-material types (PDF / image / video), max 50 MB per file
+        const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+        function isAllowedUpload(f) {
+            const t = (f.type || '').toLowerCase();
+            const n = (f.name || '').toLowerCase();
+            if (t === 'application/pdf' || n.endsWith('.pdf')) return true;
+            if (t.startsWith('image/')) return true;
+            if (t.startsWith('video/')) return true;
+            return false;
+        }
+
         // Adds newly picked files to the current selection (multi-file upload support)
         function addSelectedFiles(files) {
-            (files || []).forEach(f => { if (f) selectedDeviceFiles.push(f); });
+            const rejected = [];
+            (files || []).forEach(f => {
+                if (!f) return;
+                if (!isAllowedUpload(f)) { rejected.push(f.name + ' (نوع ملف غير مسموح)'); return; }
+                if (f.size > MAX_UPLOAD_BYTES) { rejected.push(f.name + ' (أكبر من 50 ميجا)'); return; }
+                selectedDeviceFiles.push(f);
+            });
+            if (rejected.length) alert('تم رفض بعض الملفات:\n' + rejected.join('\n'));
             if (selectedDeviceFiles.length) {
                 const first = selectedDeviceFiles[0];
                 if (first.type.startsWith('image/')) {
