@@ -627,18 +627,34 @@
                             <option value="الفرقة الثانية">الفرقة الثانية</option>
                         </select>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الشعبة / التخصص *</label>
-                        <select id="material-dept" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-teal-500">
-                            <option value="مواد عامة ومشتركة">مواد عامة ومشتركة</option>
-                            <option value="شعبة المختبرات الطبية">شعبة المختبرات الطبية (معامل)</option>
-                            <option value="شعبة الأشعة والتصوير الطبي">شعبة الأشعة والتصوير الطبي</option>
-                            <option value="شعبة التمريض العام">شعبة التمريض العام</option>
-                            <option value="شعبة الطوارئ والرعاية الحرجة">شعبة الطوارئ والرعاية الحرجة</option>
-                            <option value="شعبة صيانة الأجهزة الطبية">شعبة صيانة الأجهزة الطبية</option>
-                            <option value="شعبة فني الأسنان">شعبة فني الأسنان</option>
-                            <option value="شعبة التسجيل الطبي والإحصاء">شعبة التسجيل الطبي والإحصاء</option>
-                        </select>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">الشعبة / التخصص * <span class="font-semibold text-slate-400">(يمكن اختيار أكثر من شعبة)</span></label>
+                        <div id="material-depts" class="grid grid-cols-2 sm:grid-cols-3 gap-2 px-3.5 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="مواد عامة ومشتركة"> مواد عامة ومشتركة
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="شعبة المختبرات الطبية"> شعبة المختبرات الطبية (معامل)
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="شعبة الأشعة والتصوير الطبي"> شعبة الأشعة والتصوير الطبي
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="شعبة التمريض العام"> شعبة التمريض العام
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="شعبة الطوارئ والرعاية الحرجة"> شعبة الطوارئ والرعاية الحرجة
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="شعبة صيانة الأجهزة الطبية"> شعبة صيانة الأجهزة الطبية
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="شعبة فني الأسنان"> شعبة فني الأسنان
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer select-none text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
+                                <input type="checkbox" class="material-dept-checkbox w-4 h-4 rounded text-teal-600 focus:ring-teal-500" value="شعبة التسجيل الطبي والإحصاء"> شعبة التسجيل الطبي والإحصاء
+                            </label>
+                        </div>
                     </div>
                 </div>
 
@@ -1757,7 +1773,7 @@
             let filtered = materials.filter(item => {
                 const matchesType = currentTypeFilter === 'all' || item.type === currentTypeFilter;
                 const matchesYear = yearValue === 'all' || item.year === yearValue;
-                const matchesDept = deptValue === 'all' || item.department === deptValue;
+                const matchesDept = deptValue === 'all' || (item.department || '').split('،').map(d => d.trim()).includes(deptValue);
                 const matchesFav = !showFavoritesOnly || item.favorite;
                 const matchesSearch = !searchQuery ||
                     normalizeForSearch(item.title).includes(searchQuery) ||
@@ -1872,10 +1888,10 @@
                         ${visualHeader}
 
                         <!-- Department & Year Tags -->
-                        <div class="flex items-center gap-2 mt-3.5 text-[11px] font-bold text-teal-600 dark:text-teal-400">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-3.5 text-[11px] font-bold text-teal-600 dark:text-teal-400">
                             <span>${safeYear}</span>
                             <span>•</span>
-                            <span class="truncate">${safeDept}</span>
+                            <span class="leading-relaxed">${safeDept}</span>
                         </div>
 
                         <!-- Title -->
@@ -2320,7 +2336,12 @@
             const baseTitle = document.getElementById('material-title').value.trim();
             const subject = document.getElementById('material-subject').value.trim();
             const year = document.getElementById('material-year').value;
-            const department = document.getElementById('material-dept').value;
+            const selectedDepts = Array.from(document.querySelectorAll('.material-dept-checkbox:checked')).map(cb => cb.value);
+            if (!selectedDepts.length) {
+                showToast("يرجى اختيار شعبة واحدة على الأقل!");
+                return;
+            }
+            const department = selectedDepts.join('، ');
             const description = document.getElementById('material-desc').value.trim() || "محتوى دراسي مضاف بواسطة إدارة منصة ذاكر لطلاب المعهد الفني الصحي.";
             const externalUrl = document.getElementById('material-external-url').value.trim();
             const pinned = document.getElementById('material-pinned').checked;
