@@ -13,6 +13,15 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com">
     <link rel="preconnect" href="https://esuwdtwvjpxuxgmcecuu.supabase.co">
+    <link rel="preconnect" href="https://cdn.tailwindcss.com">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="canonical" href="https://zakir-edu.github.io/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="ذاكر | منصة طلاب المعهد الفني الصحي">
+    <meta property="og:description" content="محاضرات وملخصات ومراجعات نهائية لجميع الشعب، قراءة وتحميل مجانًا.">
+    <meta property="og:url" content="https://zakir-edu.github.io/">
+    <meta property="og:locale" content="ar_EG">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f766e'/%3E%3Ctext x='50' y='68' font-size='55' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3E%D8%B0%3C/text%3E%3C/svg%3E">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Cairo -->
@@ -1001,6 +1010,15 @@
                 .replace(/'/g, '&#039;');
         }
 
+        // URL scheme allowlist: blocks javascript:/vbscript: etc. in href/src from DB data
+        function safeUrl(url) {
+            if (!url) return '#';
+            const u = String(url).trim();
+            if (/^(https?:|blob:|data:(image\/(?!svg\+xml)|application\/pdf|video\/|audio\/))/i.test(u)) return u;
+            if (/^[^:\/]+(\/|$)/.test(u) && !u.startsWith('//')) return u; // relative path
+            return '#';
+        }
+
         // Convert File object to Base64 DataURL
         function fileToDataUrl(file) {
             return new Promise((resolve, reject) => {
@@ -1344,7 +1362,7 @@
                 const { data: sessionData } = await sb.auth.getSession();
                 if (sessionData && sessionData.session) {
                     currentUser = sessionData.session.user;
-                    isOwnerLoggedIn = true;
+                    isOwnerLoggedIn = !!(currentUser && currentUser.email === ADMIN_EMAIL);
                     document.getElementById('user-id-display').textContent = currentUser.email || "admin-session";
                     updateOwnerUI();
                 } else {
@@ -1352,6 +1370,8 @@
                 }
                 sb.auth.onAuthStateChange((_event, session) => {
                     currentUser = session ? session.user : null;
+                    isOwnerLoggedIn = !!(currentUser && currentUser.email === ADMIN_EMAIL);
+                    updateOwnerUI();
                 });
             } catch (e) { /* session restore is best-effort */ }
 
@@ -1510,7 +1530,7 @@
 
             if (!window['pdfjsLib']) {
                 const fallbackUrl = (resolvedMedia && resolvedMedia.url) ? resolvedMedia.url : resolvedMedia;
-                containerEl.innerHTML = `<iframe src="${escapeHtml(fallbackUrl)}" class="w-full h-[460px] border-0 rounded-xl"></iframe>`;
+                containerEl.innerHTML = `<iframe src="${escapeHtml(safeUrl(fallbackUrl))}" class="w-full h-[460px] border-0 rounded-xl"></iframe>`;
                 return;
             }
 
@@ -1694,7 +1714,7 @@
             } catch (err) {
                 console.warn("PDF.js fallback viewer:", err);
                 containerEl.innerHTML = `
-                    <object data="${fileUrl}" type="application/pdf" class="w-full h-[450px] rounded-xl">
+                    <object data="${escapeHtml(safeUrl(fileUrl))}" type="application/pdf" class="w-full h-[450px] rounded-xl">
                         <div class="p-8 text-center space-y-3">
                             <i class="fa-solid fa-file-pdf text-4xl text-rose-500"></i>
                             <p class="text-sm font-bold">الملف محفوظ وجاهز للفتح أو التحميل المباشر</p>
@@ -1703,7 +1723,7 @@
                     </object>
                     ${fileUrl ? `
                     <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
-                        <a href="${escapeHtml(fileUrl)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition flex items-center gap-1.5"><i class="fa-solid fa-arrow-up-right-from-square"></i> فتح في نافذة مستقلة</a>
+                        <a href="${escapeHtml(safeUrl(fileUrl))}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition flex items-center gap-1.5"><i class="fa-solid fa-arrow-up-right-from-square"></i> فتح في نافذة مستقلة</a>
                         <button type="button" class="pdf-error-alt-btn px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition flex items-center gap-1.5"><i class="fa-solid fa-arrows-rotate"></i> المحاولة بالعارض البديل</button>
                     </div>` : ''}
                 `;
@@ -1843,7 +1863,7 @@
                     </span>`;
                     visualHeader = `
                         <div onclick="openPreviewModal('${safeId}')" class="cursor-pointer h-40 rounded-2xl bg-slate-900 overflow-hidden relative group border border-slate-200 dark:border-slate-800">
-                            <img src="${escapeHtml(imgSrc)}" alt="${safeTitle}" onerror="this.src='${createMedicalDiagramSVG(item.title, item.department, '#0d9488')}'" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            <img src="${escapeHtml(safeUrl(imgSrc))}" alt="${safeTitle}" onerror="this.src='${createMedicalDiagramSVG(item.title, item.department, '#0d9488')}'" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                             <div class="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
                                 <span class="px-3 py-1.5 rounded-xl bg-white/90 text-slate-900 text-xs font-bold flex items-center gap-1.5 shadow">
                                     <i class="fa-solid fa-magnifying-glass-plus"></i> فتح وتكبير الصورة
@@ -2049,10 +2069,10 @@
             const subtitle = document.getElementById('dropzone-subtitle');
 
             if (type === 'file') {
-                fileInput.accept = ".pdf,.doc,.docx,.ppt,.pptx,.txt,.xls,.xlsx";
+                fileInput.accept = ".pdf";
                 icon.className = "fa-solid fa-file-pdf text-rose-500";
-                title.textContent = "اضغط لاختيار ملفات PDF أو مذكرات Word / PowerPoint";
-                subtitle.textContent = "يدعم جميع صيغ الملفات — يمكنك اختيار أكثر من ملف في نفس الوقت";
+                title.textContent = "اضغط لاختيار ملفات PDF";
+                subtitle.textContent = "يدعم ملفات PDF — يمكنك اختيار أكثر من ملف في نفس الوقت (الصور والفيديو من تبويبيهما)";
             } else if (type === 'image') {
                 fileInput.accept = "image/*";
                 icon.className = "fa-solid fa-image text-sky-500";
@@ -2080,6 +2100,7 @@
             const t = (f.type || '').toLowerCase();
             const n = (f.name || '').toLowerCase();
             if (t === 'application/pdf' || n.endsWith('.pdf')) return true;
+            if (t === 'image/svg+xml' || n.endsWith('.svg')) return false;
             if (t.startsWith('image/')) return true;
             if (t.startsWith('video/')) return true;
             return false;
@@ -2350,6 +2371,10 @@
             const department = selectedDepts.join('، ');
             const description = document.getElementById('material-desc').value.trim() || "محتوى دراسي مضاف بواسطة إدارة منصة ذاكر لطلاب المعهد الفني الصحي.";
             const externalUrl = document.getElementById('material-external-url').value.trim();
+            if (externalUrl && !/^https:\/\//i.test(externalUrl)) {
+                showToast("الرابط الخارجي يجب أن يبدأ بـ https://");
+                return;
+            }
             const pinned = document.getElementById('material-pinned').checked;
 
             if (!filesToUpload.length && !externalUrl && chosenMediaType !== 'image') {
@@ -2844,7 +2869,7 @@
                     const imgSrc = playableUrl || createMedicalDiagramSVG(item.title, item.department, "#0d9488");
                     body.innerHTML = `
                         <div class="bg-slate-950 flex items-center justify-center p-2 max-h-[500px] overflow-auto">
-                            <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.title)}" class="max-h-[470px] w-auto rounded-xl object-contain mx-auto">
+                            <img src="${escapeHtml(safeUrl(imgSrc))}" alt="${escapeHtml(item.title)}" class="max-h-[470px] w-auto rounded-xl object-contain mx-auto">
                         </div>
                     `;
                 }
@@ -2856,7 +2881,7 @@
                 } else if (playableUrl && (playableUrl.startsWith('blob:') || playableUrl.startsWith('data:video') || playableUrl.match(/\.(mp4|webm|ogg|mov)$/i))) {
                     body.innerHTML = `
                         <video controls autoplay playsinline class="w-full max-h-[430px] bg-black">
-                            <source src="${escapeHtml(playableUrl)}" type="${(resolvedMedia && resolvedMedia.mimeType) || item.mimeType || 'video/mp4'}">
+                            <source src="${escapeHtml(safeUrl(playableUrl))}" type="${escapeHtml((resolvedMedia && resolvedMedia.mimeType) || item.mimeType || 'video/mp4')}">
                             متصفحك لا يدعم تشغيل الفيديو.
                         </video>
                     `;
@@ -2865,7 +2890,7 @@
                         <div class="p-8 text-center bg-slate-900 text-white space-y-4">
                             <i class="fa-solid fa-clapperboard text-4xl text-amber-400"></i>
                             <p class="font-bold text-base">رابط الفيديو التعليمي جاهز للمشاهدة</p>
-                            <a href="${escapeHtml(playableUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
+                            <a href="${escapeHtml(safeUrl(playableUrl))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
                                 <i class="fa-solid fa-play"></i> تشغيل الفيديو الآن
                             </a>
                         </div>
@@ -2911,7 +2936,7 @@
                             </div>
                             <h4 class="font-extrabold text-base text-slate-800 dark:text-white">${escapeHtml(item.fileName || item.title)}</h4>
                             <p class="text-xs text-slate-500">اضغط بالأسفل لفتح الملف مباشرة أو تحميله على جهازك</p>
-                            <a href="${escapeHtml(playableUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow">
+                            <a href="${escapeHtml(safeUrl(playableUrl))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow">
                                 <i class="fa-solid fa-arrow-up-right-from-square"></i> فتح الملف الآن
                             </a>
                         </div>
@@ -2925,7 +2950,7 @@
                             </div>
                             <h4 class="font-extrabold text-base text-slate-800 dark:text-white">${escapeHtml(item.fileName || item.title)}</h4>
                             <p class="text-xs text-slate-500 dark:text-slate-400">الملف محفوظ بالكامل في السحابة — اضغط على زر التحميل بالأسفل لتنزيله على جهازك فوراً</p>
-                            <button type="button" onclick="quickDownloadMaterial('${String(item.id).replace(/'/g, "\\'")}')" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow-lg">
+                            <button type="button" onclick="quickDownloadMaterial('${String(item.id).replace(/[^A-Za-z0-9_-]/g, '')}')" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow-lg">
                                 <i class="fa-solid fa-download"></i> تحميل ${escapeHtml(item.fileName || 'الملف')}
                             </button>
                         </div>
@@ -2979,7 +3004,7 @@
             if (val) {
                 document.getElementById('announcement-text').textContent = val;
                 try { localStorage.setItem('zakir_announcement', val); } catch (e) {}
-                showToast("تم تحديث شريط التنبيهات ومزامنته لجميع الطلاب!");
+                showToast("تم حفظ شريط التنبيهات على هذا الجهاز فقط (لا يُزامَن للطلاب بعد).");
             }
             closeAnnouncementModal();
         }
