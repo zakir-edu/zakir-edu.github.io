@@ -776,6 +776,7 @@
             </div>
             <div class="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 text-center">
                 <span>جميع الملفات والصور والفيديوهات متزامنة سحابياً لطلاب المعهد.</span>
+                <span id="visits-count" class="hidden px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-[11px] font-bold text-teal-700 dark:text-teal-300"></span>
                 <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                     معرف الطالب: <strong id="user-id-display">جاري التحميل...</strong>
                 </span>
@@ -958,6 +959,54 @@
         const sb = (window.supabase && window.supabase.createClient)
             ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
             : null;
+
+        // ===== Visit counter (site_visits) =====
+        // Records one visit per browser session for every visitor, but the
+        // total badge in the footer is shown to the owner only (EdSay's
+        // request): it appears after owner login and hides on logout.
+        // No personal data is stored (only id + timestamp server-side).
+        // Failures are silent so the counter can never break the platform,
+        // e.g. before visits.sql has been run in Supabase.
+        async function recordVisit() {
+            if (!sb) return;
+            try {
+                let counted = false;
+                try { counted = sessionStorage.getItem('zakir-visit-counted') === '1'; } catch (e) { /* storage unavailable */ }
+                if (!counted) {
+                    const { error } = await sb.from('site_visits').insert({});
+                    if (!error) {
+                        try { sessionStorage.setItem('zakir-visit-counted', '1'); } catch (e) { /* ignore */ }
+                    }
+                }
+            } catch (e) { /* counter is best-effort only */ }
+        }
+        const visitRecordPromise = recordVisit();
+
+        function hideVisitsBadge() {
+            const el = document.getElementById('visits-count');
+            if (!el) return;
+            el.classList.add('hidden');
+            el.textContent = '';
+        }
+
+        // Owner-only: fetch and show the total only while the owner is
+        // logged in (isOwnerLoggedIn already requires the ADMIN_EMAIL
+        // match); visitors never see the badge or the number.
+        async function refreshVisitsBadge() {
+            if (!sb || !isOwnerLoggedIn) { hideVisitsBadge(); return; }
+            try {
+                await visitRecordPromise;
+                const { data, error } = await sb.rpc('site_visits_count');
+                if (error || data === null || data === undefined) return;
+                const total = Number(data);
+                if (!Number.isFinite(total) || total < 0) return;
+                if (!isOwnerLoggedIn) { hideVisitsBadge(); return; } // logged out mid-fetch
+                const el = document.getElementById('visits-count');
+                if (!el) return;
+                el.textContent = '👁 عدد الزيارات: ' + total.toLocaleString('ar-EG');
+                el.classList.remove('hidden');
+            } catch (e) { /* counter is best-effort only */ }
+        }
 
         let currentUser = null; // Supabase admin session user (null for visitors)
         let isCloudConnected = false;
@@ -2010,6 +2059,7 @@
         async function logoutOwner() {
             isOwnerLoggedIn = false;
             currentUser = null;
+            hideVisitsBadge();
             if (sb) { try { await sb.auth.signOut(); } catch (e) {} }
             updateOwnerUI();
             showToast("تم تسجيل الخروج من وضع المالك بنجاح.");
@@ -2037,6 +2087,7 @@
                 editAnnouncementBtn.classList.add('hidden');
                 quickAddBtn.classList.add('hidden');
             }
+            refreshVisitsBadge(); // owner-only visits badge follows login state
             renderMaterials();
         }
 
