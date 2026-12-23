@@ -382,6 +382,10 @@
                         <option value="شعبة فني الأسنان">شعبة فني الأسنان</option>
                         <option value="شعبة التسجيل الطبي والإحصاء">شعبة التسجيل الطبي والإحصاء</option>
                     </select>
+
+                    <select id="subject-filter" onchange="renderMaterials()" class="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-teal-500" title="اختيار اسم المادة">
+                        <option value="all">كل المواد</option>
+                    </select>
                 </div>
             </div>
 
@@ -1833,10 +1837,43 @@
             document.getElementById('search-input').value = '';
             document.getElementById('year-filter').value = 'all';
             document.getElementById('dept-filter').value = 'all';
+            document.getElementById('subject-filter').value = 'all';
             showFavoritesOnly = false;
             const favBtn = document.getElementById('favorites-toggle-btn');
             favBtn.classList.remove('ring-2', 'ring-amber-500', 'bg-amber-50', 'dark:bg-amber-950/40');
             setTypeFilter('all');
+        }
+
+        // Populate the subject dropdown from the subjects that actually exist
+        // for the chosen year + department, keeping the current choice when
+        // it is still available.
+        function refreshSubjectFilterOptions(yearValue, deptValue) {
+            const select = document.getElementById('subject-filter');
+            if (!select) return 'all';
+            const subjects = [...new Set(materials
+                .filter(item => (yearValue === 'all' || item.year === yearValue) &&
+                    (deptValue === 'all' || (item.department || '').split('،').map(d => d.trim()).includes(deptValue)))
+                .map(item => (item.subject || '').trim())
+                .filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'ar'));
+            const signature = subjects.join('');
+            if (select.dataset.signature !== signature) {
+                const previous = select.value;
+                select.innerHTML = '';
+                const allOption = document.createElement('option');
+                allOption.value = 'all';
+                allOption.textContent = 'كل المواد';
+                select.appendChild(allOption);
+                subjects.forEach(subject => {
+                    const option = document.createElement('option');
+                    option.value = subject;
+                    option.textContent = subject;
+                    select.appendChild(option);
+                });
+                select.dataset.signature = signature;
+                select.value = subjects.includes(previous) ? previous : 'all';
+            }
+            return select.value;
         }
 
         // Render Materials Grid
@@ -1844,11 +1881,13 @@
             const searchQuery = normalizeForSearch(document.getElementById('search-input').value);
             const yearValue = document.getElementById('year-filter').value;
             const deptValue = document.getElementById('dept-filter').value;
+            const subjectValue = refreshSubjectFilterOptions(yearValue, deptValue);
 
             let filtered = materials.filter(item => {
                 const matchesType = currentTypeFilter === 'all' || item.type === currentTypeFilter;
                 const matchesYear = yearValue === 'all' || item.year === yearValue;
                 const matchesDept = deptValue === 'all' || (item.department || '').split('،').map(d => d.trim()).includes(deptValue);
+                const matchesSubject = subjectValue === 'all' || (item.subject || '').trim() === subjectValue;
                 const matchesFav = !showFavoritesOnly || item.favorite;
                 const matchesSearch = !searchQuery ||
                     normalizeForSearch(item.title).includes(searchQuery) ||
@@ -1856,7 +1895,7 @@
                     normalizeForSearch(item.department).includes(searchQuery) ||
                     normalizeForSearch(item.description).includes(searchQuery);
 
-                return matchesType && matchesYear && matchesDept && matchesFav && matchesSearch;
+                return matchesType && matchesYear && matchesDept && matchesSubject && matchesFav && matchesSearch;
             });
 
             // Sort pinned items first, then newest
