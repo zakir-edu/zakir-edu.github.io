@@ -2865,8 +2865,41 @@
                 targetUrl = createStudySheetBlobUrl(item);
                 downloadName = item.title + ".html";
             } else if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
-                window.open(targetUrl, '_blank', 'noopener,noreferrer');
-                return;
+                // Force a real save-to-device download on phones: opening the
+                // cross-origin file URL only previews it in the browser and
+                // a.download is ignored cross-origin. Supabase Storage honours
+                // ?download=<name> with Content-Disposition: attachment.
+                if (!/\.[a-z0-9]{2,5}$/i.test(downloadName)) downloadName += ".pdf";
+                try {
+                    const u = new URL(targetUrl);
+                    if (u.hostname.endsWith('.supabase.co') && u.pathname.includes('/storage/v1/object/public/')) {
+                        u.searchParams.set('download', downloadName);
+                        const a = document.createElement('a');
+                        a.href = u.toString();
+                        a.download = downloadName;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        showToast("بدأ تحميل الملف، هتلاقيه في مجلد التنزيلات على جهازك");
+                        return;
+                    }
+                    const resp = await fetch(targetUrl);
+                    if (!resp.ok) throw new Error('download fetch failed');
+                    const blob = await resp.blob();
+                    const blobUrl = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = blobUrl;
+                    a.download = downloadName;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+                    showToast("بدأ تحميل الملف، هتلاقيه في مجلد التنزيلات على جهازك");
+                    return;
+                } catch (err) {
+                    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                    return;
+                }
             }
 
             const a = document.createElement('a');
