@@ -226,6 +226,11 @@
             <button id="tab-exams" onclick="ZakirExams.showView('exams')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-black transition flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">
                 <i class="fa-solid fa-pen-to-square"></i> امتحانات تفاعلية
             </button>
+            <!-- Owner only: revealed by JS only when the signed-in session is the platform owner.
+                 Hiding this button is not the protection; Supabase RLS on interactive_exams is. -->
+            <button id="tab-exam-admin" onclick="ZakirExams.showView('admin')" class="hidden flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-black transition items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">
+                <i class="fa-solid fa-screwdriver-wrench"></i> إدارة الامتحانات
+            </button>
         </div>
     </nav>
 
@@ -450,6 +455,9 @@
                 </p>
             </div>
 
+            <!-- Owner-only notice, shown by JS only to the owner when the built-in fallback is in use -->
+            <div id="exam-source-note" class="hidden bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 rounded-2xl px-4 py-3 mb-4 text-xs sm:text-sm font-bold leading-relaxed"></div>
+
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 mb-6">
                 <div class="flex flex-wrap gap-2.5">
                     <select id="exam-filter-subject" onchange="ZakirExams.renderList()" aria-label="فلترة بالمادة" class="flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-teal-500">
@@ -469,6 +477,13 @@
 
         <div id="exam-runner" class="hidden"></div>
         <div id="exam-result" class="hidden"></div>
+    </main>
+
+    <!-- Owner-only exams admin panel. Rendered by JS only for the owner's session;
+         real protection is Supabase RLS on interactive_exams (owner email writes). -->
+    <main id="exam-admin-main" class="hidden max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+        <div id="exam-admin-root"></div>
+        <input type="file" id="exam-import-file" accept=".json,application/json" class="hidden" onchange="ZakirExams.adminImportFile(this)">
     </main>
 
     <!-- Unanswered-questions warning -->
@@ -3441,8 +3456,12 @@
     </script>
 <script>
 /* ===== Zakir interactive exams (guest, no registration, no data collection) =====
-   Everything runs in the visitor's browser. Best score is kept only in
-   localStorage on the student's own device. No network calls are made here. */
+   Students solve in their own browser; best score is kept only in
+   localStorage on the student's device and is never sent anywhere.
+   Exam definitions are read from Supabase table interactive_exams (visible
+   rows only for the public), falling back to the built-in EXAMS below when
+   the table is missing/empty/unreachable. The only writes are the platform
+   owner's own exam edits from the owner-only admin panel, guarded by RLS. */
 (function () {
   'use strict';
 
@@ -3867,6 +3886,208 @@
   var startedAt = null;
   var timerLeft = 0, timerInt = null, timerRunning = false, timerUsed = false;
   var lastResult = null;
+  var previewMode = false;    // owner previewing an exam (hidden or unsaved draft)
+
+  /* ---------- exams source: Supabase interactive_exams, built-in fallback ----------
+     Public list reads visible rows ordered by sort_order. If the table is
+     missing/empty or the network fails, the built-in EXAMS above are shown so
+     the section never breaks. No student data or scores are ever sent; the
+     only writes are the owner's own exam edits, guarded server-side by RLS
+     (owner email from the JWT). The anon key below is the same public key
+     already used by the library code on this page — not a secret. */
+  var BUILTIN_EXAMS = EXAMS.slice();
+  var EXAMS_SUPABASE_URL = 'https://esuwdtwvjpxuxgmcecuu.supabase.co';
+  var EXAMS_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVzdXdkdHd2anB4dXhnbWNlY3V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NjU0NDQsImV4cCI6MjExMTQ0MTQ0NH0.xiwX6aHC-4NA4d9jAB-ihdTPmM8JSzZ_z9GIFBsDzLg';
+  var EXAMS_ADMIN_EMAIL = 'sayedelgendy2852007@gmail.com';
+  var sbExams = null;
+  var isExamOwner = false;
+  var examDataSource = 'builtin';   // 'builtin' | 'db'
+  var examDbStatus = 'unknown';     // 'unknown' | 'ready' | 'empty' | 'missing' | 'error'
+  var adminRows = [];               // all rows the current session may read (owner: incl. hidden)
+  var loadedAsOwner = false;
+  var currentView = 'library';
+
+  function storedOwnerSession() {
+    // The library code owns the Supabase auth session; read the same stored
+    // session instead of creating a second GoTrue client (which can contend
+    // for the same auth lock). Fresh read each time picks up token refreshes.
+    try {
+      var ref = EXAMS_SUPABASE_URL.replace('https://', '').split('.')[0];
+      var raw = localStorage.getItem('sb-' + ref + '-auth-token');
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      var session = parsed && parsed.access_token ? parsed
+        : (parsed && (parsed.currentSession || parsed.session)) || null;
+      return session && session.user ? session : null;
+    } catch (e) { return null; }
+  }
+  function examsRest(method, path, body, prefer) {
+    var session = storedOwnerSession();
+    var headers = {
+      'apikey': EXAMS_SUPABASE_ANON_KEY,
+      'Authorization': 'Bearer ' + (session && session.access_token ? session.access_token : EXAMS_SUPABASE_ANON_KEY),
+      'Content-Type': 'application/json'
+    };
+    if (prefer) headers['Prefer'] = prefer;
+    return fetch(EXAMS_SUPABASE_URL + '/rest/v1/' + path, {
+      method: method, headers: headers,
+      body: body === undefined ? undefined : JSON.stringify(body)
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+        if (!res.ok) {
+          return { data: null, error: {
+            message: (data && (data.message || data.hint)) || ('HTTP ' + res.status),
+            code: data && data.code ? data.code : String(res.status)
+          } };
+        }
+        return { data: data, error: null };
+      });
+    }).catch(function (e) {
+      return { data: null, error: { message: String(e && e.message || e), code: 'network' } };
+    });
+  }
+  function examsClient() {
+    if (sbExams) return sbExams;
+    if (typeof fetch !== 'function') return null;
+    sbExams = {
+      auth: {
+        getSession: function () {
+          return Promise.resolve({ data: { session: storedOwnerSession() } });
+        }
+      },
+      from: function (table) {
+        return {
+          select: function (cols) {
+            var q = table + '?select=' + encodeURIComponent(cols || '*');
+            return {
+              order: function (col) {
+                return examsRest('GET', q + '&order=' + encodeURIComponent(col) + '.asc');
+              }
+            };
+          },
+          upsert: function (rows, opts) {
+            var resolution = opts && opts.ignoreDuplicates ? 'ignore-duplicates' : 'merge-duplicates';
+            return examsRest('POST', table + '?on_conflict=id', rows,
+              'resolution=' + resolution + ',return=representation');
+          },
+          insert: function (row) {
+            return examsRest('POST', table, row, 'return=representation');
+          },
+          update: function (patch) {
+            return {
+              eq: function (col, val) {
+                return examsRest('PATCH', table + '?' + col + '=eq.' + encodeURIComponent(val),
+                  patch, 'return=representation');
+              }
+            };
+          },
+          delete: function () {
+            return {
+              eq: function (col, val) {
+                return examsRest('DELETE', table + '?' + col + '=eq.' + encodeURIComponent(val),
+                  undefined, 'return=representation');
+              }
+            };
+          }
+        };
+      }
+    };
+    return sbExams;
+  }
+  function setActiveExams(list) {
+    EXAMS.length = 0;
+    list.forEach(function (e) { EXAMS.push(e); });
+  }
+  function isMissingTableError(error) {
+    if (!error) return false;
+    var msg = String(error.message || '') + ' ' + String(error.code || '');
+    return /interactive_exams/.test(msg) && /(does not exist|not find|schema cache|PGRST205|42P01|relation)/i.test(msg);
+  }
+  function loadExamsFromDb() {
+    var client = examsClient();
+    if (!client) {
+      examDbStatus = 'error'; examDataSource = 'builtin';
+      setActiveExams(BUILTIN_EXAMS);
+      return Promise.resolve(false);
+    }
+    return client.from('interactive_exams')
+      .select('id,data,visible,sort_order,updated_at')
+      .order('sort_order', { ascending: true })
+      .then(function (res) {
+        if (res.error) throw res.error;
+        var rows = (res.data || []).filter(function (r) {
+          return r && r.data && Array.isArray(r.data.sections);
+        });
+        adminRows = rows;
+        loadedAsOwner = isExamOwner;
+        if (!rows.length) {
+          examDbStatus = 'empty'; examDataSource = 'builtin';
+          setActiveExams(BUILTIN_EXAMS);
+          return false;
+        }
+        examDbStatus = 'ready'; examDataSource = 'db';
+        setActiveExams(rows.filter(function (r) { return r.visible; }).map(function (r) {
+          var e = r.data; e.id = r.id; return e;
+        }));
+        return true;
+      })
+      .catch(function (error) {
+        examDbStatus = isMissingTableError(error) ? 'missing' : 'error';
+        examDataSource = 'builtin';
+        adminRows = [];
+        setActiveExams(BUILTIN_EXAMS);
+        return false;
+      });
+  }
+  function refreshExamOwner() {
+    var client = examsClient();
+    if (!client || !client.auth || !client.auth.getSession) {
+      isExamOwner = false; updateAdminTab();
+      return Promise.resolve(false);
+    }
+    return client.auth.getSession().then(function (res) {
+      var user = res && res.data && res.data.session ? res.data.session.user : null;
+      var was = isExamOwner;
+      isExamOwner = !!(user && user.email === EXAMS_ADMIN_EMAIL);
+      updateAdminTab();
+      // Owner session sees hidden rows too; logging out must purge them.
+      if (isExamOwner !== loadedAsOwner && examDbStatus !== 'missing') {
+        return loadExamsFromDb().then(function () {
+          if (currentView === 'exams') renderExamList();
+          if (currentView === 'admin') renderAdmin();
+          return isExamOwner;
+        });
+      }
+      if (was !== isExamOwner && currentView === 'admin' && !isExamOwner) showView('exams');
+      return isExamOwner;
+    }).catch(function () {
+      isExamOwner = false; updateAdminTab();
+      return false;
+    });
+  }
+  function updateAdminTab() {
+    var tab = $('tab-exam-admin');
+    if (!tab) return;
+    tab.classList.toggle('hidden', !isExamOwner);
+    tab.classList.toggle('flex', isExamOwner);
+    if (!isExamOwner && currentView === 'admin') showView('exams');
+  }
+  function updateSourceNote() {
+    var note = $('exam-source-note');
+    if (!note) return;
+    if (isExamOwner && examDataSource === 'builtin') {
+      note.textContent = 'تنبيه للمالك فقط: قسم الامتحانات يعرض النسخة الاحتياطية المدمجة في الصفحة، لأن جدول interactive_exams في Supabase ' +
+        (examDbStatus === 'missing' ? 'غير منشأ بعد (شغّل ملف exams-admin.sql في SQL Editor).'
+          : examDbStatus === 'empty' ? 'موجود لكنه فارغ (شغّل بذرة exams-admin.sql أو ازرع من لوحة الإدارة).'
+          : 'غير متاح حاليًا (اتصال أو خطأ مؤقت).') +
+        ' الطلاب يرون الامتحانات السبعة كالمعتاد، والتعديل من اللوحة لن يُحفظ حتى يتوفر الجدول.';
+      note.classList.remove('hidden');
+    } else {
+      note.classList.add('hidden');
+    }
+  }
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -3919,13 +4140,33 @@
 
   /* ---------- view switching ---------- */
   function showView(view) {
+    if (view === 'admin' && !isExamOwner) {
+      // Button is hidden for visitors; if reached anyway, re-check the
+      // session first (owner may have just signed in via the library).
+      refreshExamOwner().then(function (owner) {
+        if (owner) showView('admin'); else showView('exams');
+      });
+      return;
+    }
+    currentView = view;
     var library = view === 'library';
+    var admin = view === 'admin';
     $('hero-section').classList.toggle('hidden', !library);
     $('library-main').classList.toggle('hidden', !library);
-    $('exams-main').classList.toggle('hidden', library);
+    $('exams-main').classList.toggle('hidden', view !== 'exams');
+    var adminMain = $('exam-admin-main');
+    if (adminMain) adminMain.classList.toggle('hidden', !admin);
     $('tab-library').className = tabClass(library);
-    $('tab-exams').className = tabClass(!library);
-    if (!library) renderExamList();
+    $('tab-exams').className = tabClass(view === 'exams');
+    var adminTab = $('tab-exam-admin');
+    if (adminTab) {
+      adminTab.className = tabClass(admin) + (isExamOwner ? '' : ' hidden');
+    }
+    if (view === 'exams') {
+      renderExamList();
+      refreshExamOwner(); // owner may have signed in/out since last check
+    }
+    if (admin) renderAdmin();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function tabClass(active) {
@@ -3937,9 +4178,11 @@
   /* ---------- exam list ---------- */
   function fillFilters() {
     function fill(id, values, allLabel) {
-      var sel = $(id); if (!sel || sel.options.length > 1) return;
+      var sel = $(id); if (!sel) return;
+      var prev = sel.value || 'all';
       sel.innerHTML = '<option value="all">' + allLabel + '</option>' +
         values.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + '</option>'; }).join('');
+      sel.value = values.indexOf(prev) > -1 ? prev : 'all';
     }
     function uniq(key) {
       var seen = {}, out = [];
@@ -3953,6 +4196,7 @@
 
   function renderExamList() {
     fillFilters();
+    updateSourceNote();
     stopTimer();
     currentExam = null; lastResult = null;
     $('exam-runner').classList.add('hidden');
@@ -4003,20 +4247,24 @@
   }
 
   /* ---------- runner ---------- */
-  function startExam(id) {
-    var exam = EXAMS.filter(function (e) { return e.id === id; })[0];
+  function startExam(id, examOverride, opts) {
+    var exam = examOverride || EXAMS.filter(function (e) { return e.id === id; })[0];
     if (!exam) return;
+    previewMode = !!(opts && opts.preview);
     currentExam = exam; answers = {}; lastResult = null;
     startedAt = Date.now();
     timerLeft = exam.minutes * 60; timerUsed = false; stopTimer();
-    try { history.replaceState(null, '', '#exam=' + id); } catch (e) {}
+    if (!previewMode) { try { history.replaceState(null, '', '#exam=' + id); } catch (e) {} }
 
     $('exam-list-wrap').classList.add('hidden');
     $('exam-result').classList.add('hidden');
     $('exam-runner').classList.remove('hidden');
 
     var letters = ['A', 'B', 'C', 'D', 'E'];
-    var html = '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 mb-4">' +
+    var html = (previewMode
+      ? '<div class="bg-violet-50 dark:bg-violet-950/40 border border-violet-300 dark:border-violet-800 text-violet-800 dark:text-violet-200 rounded-2xl px-4 py-3 mb-4 text-sm font-black">معاينة مالك — هذا الامتحان ' + (opts && opts.unsaved ? 'مسودة غير محفوظة بعد' : 'قد يكون مخفيًا عن الطلاب') + '، ولن تُحفظ أي درجة من هذه المعاينة. <button onclick="ZakirExams.backToList()" class="underline font-black">الرجوع للوحة التحكم</button></div>'
+      : '') +
+      '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 mb-4">' +
       '<h3 class="text-xl font-black text-slate-800 dark:text-white">' + esc(exam.title) + '</h3>' +
       '<p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">' + esc(exam.note) + '</p>' +
       '<p class="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">اختر إجاباتك واكتب في خانات الكتابة والأرقام. لا تُعرض الإجابات الصحيحة قبل التسليم. أفضل درجتك تُحفظ على جهازك فقط.</p>' +
@@ -4169,7 +4417,10 @@
     }
     if (q.type === 'text') {
       var g = normalizeText(given);
-      return q.accepted.some(function (a) { return normalizeText(a) === g; });
+      // The displayed correct label itself must always be accepted too
+      // (some answerText values are fuller than the accepted short forms).
+      if (q.answerText && normalizeText(q.answerText) === g) return true;
+      return (q.accepted || []).some(function (a) { return normalizeText(a) === g; });
     }
     return given === q.answer;
   }
@@ -4249,7 +4500,7 @@
     result.exam = currentExam;
     result.elapsedSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
     lastResult = result;
-    saveBest(currentExam.id, result.score, result.pct);
+    if (!previewMode) saveBest(currentExam.id, result.score, result.pct);
     renderResult(result);
   }
 
@@ -4292,7 +4543,7 @@
       '<div class="flex flex-col sm:flex-row justify-center gap-2 mt-6">' +
         '<button onclick="ZakirExams.retry()" class="px-5 py-3 rounded-xl bg-white text-teal-800 font-black hover:bg-teal-50 transition"><i class="fa-solid fa-rotate-right ml-1"></i>إعادة المحاولة</button>' +
         '<button onclick="ZakirExams.shareResult()" class="px-5 py-3 rounded-xl bg-white/15 border border-white/40 text-white font-black hover:bg-white/25 transition"><i class="fa-solid fa-share-nodes ml-1"></i>شارك نتيجتك</button>' +
-        '<button onclick="ZakirExams.backToList()" class="px-5 py-3 rounded-xl bg-white/15 border border-white/40 text-white font-black hover:bg-white/25 transition">كل الامتحانات</button>' +
+        '<button onclick="ZakirExams.backToList()" class="px-5 py-3 rounded-xl bg-white/15 border border-white/40 text-white font-black hover:bg-white/25 transition">' + (previewMode ? 'الرجوع للوحة التحكم' : 'كل الامتحانات') + '</button>' +
         '<button onclick="ZakirExams.showView(\'library\')" class="px-5 py-3 rounded-xl bg-white/15 border border-white/40 text-white font-black hover:bg-white/25 transition">راجع من المكتبة</button>' +
       '</div></div>';
 
@@ -4359,20 +4610,836 @@
   }
 
   function backToList() {
+    if (previewMode) {
+      previewMode = false;
+      showView('admin');
+      return;
+    }
     try { history.replaceState(null, '', '#exams'); } catch (e) {}
     renderExamList();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  function retry() { if (currentExam) startExam(currentExam.id); }
+  function retry() {
+    if (!currentExam) return;
+    if (previewMode) startExam(currentExam.id, currentExam, { preview: true });
+    else startExam(currentExam.id);
+  }
+
+  /* ---------- owner admin panel (interactive_exams) ----------
+     Visible only with the owner's session. Hiding the tab is NOT the
+     protection: Supabase RLS allows writes only when the JWT email is the
+     owner's, and public reads only for visible rows. No student data or
+     scores are collected here — only the owner's own exam definitions. */
+  var adminDraft = null;        // exam object being edited (clone)
+  var adminDraftMeta = null;    // { isNew, originalId, visible, sort_order }
+  var adminMsg = null;          // { kind: 'ok'|'err'|'info', text }
+  var adminErrors = [];
+
+  function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
+  function computeTotals(exam) {
+    var auto = 0, grand = 0;
+    (exam.sections || []).forEach(function (sec) {
+      var s = 0;
+      (sec.questions || []).forEach(function (q) {
+        var m = Number(q.marks) || 0;
+        s += m; grand += m;
+        if (q.type !== 'self') auto += m;
+      });
+      sec.marks = s;
+    });
+    exam.total = auto;
+    exam.grandTotal = grand;
+    return { auto: auto, grand: grand };
+  }
+  function normalizeExam(input) {
+    var exam = cloneObj(input || {});
+    exam.id = String(exam.id || '').trim().toLowerCase();
+    ['title', 'subject', 'type', 'year', 'note', 'tip'].forEach(function (k) {
+      if (exam[k] != null) exam[k] = String(exam[k]).trim();
+    });
+    if (!exam.tip) delete exam.tip;
+    exam.minutes = Math.round(Number(exam.minutes) || 0);
+    exam.sections = Array.isArray(exam.sections) ? exam.sections : [];
+    exam.sections.forEach(function (sec) {
+      sec.title = String(sec.title || '').trim();
+      if (sec.intro != null) {
+        sec.intro = String(sec.intro).trim();
+        if (!sec.intro) delete sec.intro;
+      }
+      sec.questions = Array.isArray(sec.questions) ? sec.questions : [];
+      sec.questions.forEach(function (q) {
+        q.prompt = String(q.prompt || '').trim();
+        q.exp = String(q.exp || '').trim();
+        q.marks = Number(q.marks);
+        if (q.type === 'tf') {
+          q.options = ['True', 'False'];
+          q.answer = q.answer === 0 || q.answer === '0' || q.answer === true ? 0 : 1;
+        } else if (q.type === 'mcq' || q.type === 'match') {
+          q.options = (Array.isArray(q.options) ? q.options : []).map(function (o) { return String(o).trim(); });
+          q.answer = parseInt(q.answer, 10);
+        } else if (q.type === 'text') {
+          q.answerText = String(q.answerText || '').trim();
+          q.accepted = (Array.isArray(q.accepted) ? q.accepted : [])
+            .map(function (a) { return String(a).trim(); }).filter(Boolean);
+          if (q.answerText && q.accepted.indexOf(q.answerText) === -1) q.accepted.unshift(q.answerText);
+        } else if (q.type === 'numeric') {
+          q.answerNum = typeof q.answerNum === 'number' ? q.answerNum : parseNumber(q.answerNum);
+          q.tol = Number(q.tol) || 0;
+          q.unit = String(q.unit || '').trim();
+        } else if (q.type === 'self') {
+          q.answerText = String(q.answerText || '').trim();
+          q.dir = q.dir === 'rtl' ? 'rtl' : 'ltr';
+        }
+      });
+    });
+    computeTotals(exam);
+    return exam;
+  }
+  var QUESTION_TYPES = {
+    tf: 'صح / غلط', mcq: 'اختيار من متعدد', match: 'توصيل',
+    text: 'كتابة اسم كامل', numeric: 'إدخال رقمي', self: 'تصحيح ذاتي بنموذج'
+  };
+  function validateExam(rawExam, existingIds, originalId) {
+    var exam = normalizeExam(rawExam);
+    var errors = [];
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(exam.id)) {
+      errors.push('معرّف الامتحان (id) لازم يكون حروفًا إنجليزية صغيرة وأرقامًا وشرطات فقط، ويبدأ بحرف أو رقم. مثال: his-expected');
+    } else if (exam.id !== originalId && (existingIds || []).indexOf(exam.id) > -1) {
+      errors.push('معرّف الامتحان «' + exam.id + '» مستخدم في امتحان آخر. اختر معرّفًا فريدًا.');
+    }
+    if (!exam.title) errors.push('عنوان الامتحان فارغ.');
+    if (!exam.subject) errors.push('مادة الامتحان فارغة.');
+    if (!exam.type) errors.push('نوع الامتحان فارغ (مثال: امتحان متوقع / امتحان حقيقي).');
+    if (!exam.year) errors.push('سنة الامتحان فارغة.');
+    if (!(exam.minutes > 0) || exam.minutes > 600) errors.push('وقت الامتحان بالدقائق لازم يكون رقمًا موجبًا (حتى 600).');
+    if (!exam.sections.length) errors.push('الامتحان بلا أقسام. أضف قسمًا واحدًا على الأقل.');
+    var totalQ = 0;
+    exam.sections.forEach(function (sec, si) {
+      var sLabel = 'القسم ' + (si + 1);
+      if (!sec.title) errors.push(sLabel + ': عنوان القسم فارغ.');
+      if (!sec.questions.length) errors.push(sLabel + ' («' + (sec.title || 'بدون عنوان') + '») بلا أسئلة.');
+      sec.questions.forEach(function (q, qi) {
+        totalQ++;
+        var label = sLabel + ' سؤال ' + (qi + 1);
+        if (!QUESTION_TYPES[q.type]) errors.push(label + ': نوع سؤال غير معروف «' + q.type + '».');
+        if (!q.prompt) errors.push(label + ': نص السؤال فارغ.');
+        if (!(q.marks > 0) || q.marks > 1000) errors.push(label + ': الدرجة لازم تكون رقمًا موجبًا.');
+        if (q.type === 'mcq' || q.type === 'match') {
+          if (!q.options || q.options.length < 2) {
+            errors.push(label + ': لازم اختيارين على الأقل (كل اختيار في سطر).');
+          } else {
+            if (q.options.some(function (o) { return !o; })) errors.push(label + ': فيه اختيار فارغ. احذف السطر الفارغ أو اكتبه.');
+            var seen = {}, dup = false;
+            q.options.forEach(function (o) {
+              var k = o.toLowerCase();
+              if (seen[k]) dup = true;
+              seen[k] = 1;
+            });
+            if (dup) errors.push(label + ': فيه اختيارات مكررة بنفس النص.');
+          }
+          if (!(q.answer >= 0 && q.answer < (q.options || []).length)) {
+            errors.push(label + ': لم تُحدد الإجابة الصحيحة من الاختيارات.');
+          }
+        }
+        if (q.type === 'text' && !q.answerText) errors.push(label + ': الاسم الكامل الصحيح فارغ.');
+        if (q.type === 'numeric') {
+          if (typeof q.answerNum !== 'number' || isNaN(q.answerNum)) errors.push(label + ': الإجابة الرقمية الصحيحة غير مكتوبة أو ليست رقمًا.');
+          if (!(q.tol >= 0)) errors.push(label + ': هامش التسامح لا يمكن أن يكون سالبًا.');
+        }
+        if (q.type === 'self' && !q.answerText) errors.push(label + ': الإجابة النموذجية للتصحيح الذاتي فارغة.');
+      });
+    });
+    if (exam.sections.length && totalQ === 0) errors.push('الامتحان بلا أي سؤال.');
+    return { exam: exam, errors: errors };
+  }
+  function uniqueExamId(base, existingIds) {
+    var root = String(base || 'exam').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'exam';
+    if ((existingIds || []).indexOf(root) === -1) return root;
+    var n = 2;
+    while ((existingIds || []).indexOf(root + '-' + n) > -1) n++;
+    return root + '-' + n;
+  }
+  function parseExamImport(text) {
+    var parsed;
+    try { parsed = JSON.parse(text); }
+    catch (e) { throw new Error('الملف ليس JSON صالحًا. تأكد أنه ملف امتحان مُصدَّر من لوحة التحكم.'); }
+    var exam = null, visible = false, sortOrder = null;
+    if (parsed && parsed.data && Array.isArray(parsed.data.sections)) {
+      exam = parsed.data;
+      visible = parsed.visible === true;
+      sortOrder = typeof parsed.sort_order === 'number' ? parsed.sort_order : null;
+      if (!exam.id && parsed.id) exam.id = parsed.id;
+    } else if (parsed && parsed.exam && Array.isArray(parsed.exam.sections)) {
+      exam = parsed.exam;
+    } else if (parsed && Array.isArray(parsed.sections)) {
+      exam = parsed;
+    } else {
+      throw new Error('بنية الملف غير مفهومة: لا توجد أقسام أسئلة (sections) في الملف.');
+    }
+    return { exam: exam, visible: visible, sort_order: sortOrder };
+  }
+  function blankQuestion(type) {
+    var q = { type: type || 'mcq', prompt: '', exp: '', marks: 2 };
+    if (q.type === 'tf') { q.options = ['True', 'False']; q.answer = 0; }
+    if (q.type === 'mcq' || q.type === 'match') { q.options = ['', '', '', '']; q.answer = 0; }
+    if (q.type === 'text') { q.answerText = ''; q.accepted = []; }
+    if (q.type === 'numeric') { q.answerNum = ''; q.tol = 0; q.unit = ''; }
+    if (q.type === 'self') { q.answerText = ''; q.dir = 'ltr'; }
+    return q;
+  }
+  function blankExam() {
+    return {
+      id: '', title: '', subject: '', type: 'امتحان متوقع', year: '', minutes: 120,
+      note: '', sections: [{ title: 'Q1: Choose the correct answer', marks: 0, questions: [blankQuestion('mcq')] }]
+    };
+  }
+  function dbWritable() { return examDbStatus === 'ready' || examDbStatus === 'empty'; }
+  function adminDisplayRows() {
+    if (dbWritable()) return adminRows;
+    return BUILTIN_EXAMS.map(function (e, i) {
+      return { id: e.id, data: e, visible: true, sort_order: i, builtin: true };
+    });
+  }
+  function setAdminMsg(kind, text) { adminMsg = text ? { kind: kind, text: text } : null; }
+  function dbMissingText() {
+    return 'جدول interactive_exams غير منشأ بعد في Supabase، فلم يُحفظ أي شيء. الخطوة الواحدة المطلوبة: افتح Supabase Dashboard ← SQL Editor، الصق محتوى ملف exams-admin.sql وشغّله، ثم حدّث هذه الصفحة. حتى ذلك الحين الطلاب يرون الامتحانات المدمجة السبعة كالمعتاد.';
+  }
+  function requireDb() {
+    if (dbWritable()) return true;
+    setAdminMsg('err', examDbStatus === 'missing' || examDbStatus === 'unknown'
+      ? dbMissingText()
+      : 'تعذّر الوصول إلى جدول الامتحانات في Supabase حاليًا (اتصال أو خطأ مؤقت)، فلم يُحفظ أي شيء. حدّث الصفحة وحاول مرة أخرى.');
+    renderAdmin();
+    return false;
+  }
+  function afterAdminMutation(successText) {
+    return loadExamsFromDb().then(function () {
+      setAdminMsg('ok', successText);
+      renderAdmin();
+      showExamToast(successText);
+    });
+  }
+  function adminFail(error) {
+    var msg = error && error.message ? error.message : String(error || 'خطأ غير معروف');
+    if (isMissingTableError(error)) {
+      examDbStatus = 'missing'; examDataSource = 'builtin'; setActiveExams(BUILTIN_EXAMS);
+      setAdminMsg('err', dbMissingText());
+    } else {
+      setAdminMsg('err', 'فشل الحفظ في Supabase: ' + msg + ' — لم يتغير شيء عند الطلاب.');
+    }
+    renderAdmin();
+  }
+
+  function renderAdmin() {
+    var root = $('exam-admin-root');
+    if (!root) return;
+    if (!isExamOwner) { root.innerHTML = ''; return; }
+    if (adminDraft) { renderAdminEditor(root); return; }
+    renderAdminList(root);
+  }
+  function adminMsgHtml() {
+    if (!adminMsg) return '';
+    var cls = adminMsg.kind === 'ok'
+      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+      : adminMsg.kind === 'err'
+        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+        : 'bg-sky-50 dark:bg-sky-950/40 border-sky-300 dark:border-sky-800 text-sky-800 dark:text-sky-200';
+    return '<div class="border rounded-2xl px-4 py-3 mb-4 text-sm font-bold leading-relaxed ' + cls + '">' + esc(adminMsg.text) + '</div>';
+  }
+  function renderAdminList(root) {
+    var rows = adminDisplayRows();
+    var missingBuiltin = BUILTIN_EXAMS.filter(function (e) {
+      return !adminRows.some(function (r) { return r.id === e.id; });
+    });
+    var html = '<div class="flex flex-wrap items-center justify-between gap-3 mb-2">' +
+      '<div><h2 class="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white">إدارة الامتحانات</h2>' +
+      '<p class="text-sm text-slate-500 dark:text-slate-400 mt-1">لوحة المالك فقط. الطلاب يرون الامتحانات الظاهرة فقط، ومن غير أي تسجيل.</p></div>' +
+      '<div class="flex flex-wrap gap-2">' +
+        '<button onclick="ZakirExams.adminNew()" class="px-4 py-2.5 rounded-xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-sm font-black shadow transition"><i class="fa-solid fa-plus ml-1"></i>امتحان جديد</button>' +
+        '<button onclick="ZakirExams.adminImportClick()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-black transition"><i class="fa-solid fa-file-import ml-1"></i>استيراد JSON</button>' +
+        '<button onclick="ZakirExams.adminRefresh()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-black transition"><i class="fa-solid fa-rotate ml-1"></i>تحديث</button>' +
+      '</div></div>';
+    html += adminMsgHtml();
+    if (!dbWritable()) {
+      html += '<div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 rounded-2xl px-4 py-3 mb-4 text-sm font-bold leading-relaxed">' +
+        esc(examDbStatus === 'missing' || examDbStatus === 'unknown' ? dbMissingText()
+          : 'تعذّر الوصول إلى جدول الامتحانات حاليًا، والقائمة تحت هي النسخة المدمجة الاحتياطية التي يراها الطلاب. المعاينة والتصدير والتعديل كمسودة تعمل، والحفظ ينتظر عودة الاتصال بالجدول.') +
+        '</div>';
+    } else if (examDbStatus === 'empty') {
+      html += '<div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 rounded-2xl px-4 py-3 mb-4 text-sm font-bold leading-relaxed">' +
+        'جدول interactive_exams موجود لكنه فارغ، والطلاب يرون حاليًا النسخة المدمجة الاحتياطية. ازرع الامتحانات السبعة الحالية في الجدول لتبدأ التحكم فيها من هنا.' +
+        '<div class="mt-2"><button onclick="ZakirExams.adminSeedBuiltin()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-black transition">زرع الامتحانات السبعة الحالية في قاعدة البيانات</button></div></div>';
+    } else if (missingBuiltin.length) {
+      html += '<div class="bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-sky-800 dark:text-sky-200 rounded-2xl px-4 py-3 mb-4 text-sm font-bold leading-relaxed">' +
+        'فيه ' + missingBuiltin.length + ' من الامتحانات المدمجة غير موجود في قاعدة البيانات بعد. الزرع يضيف الناقص فقط ولا يمس أي امتحان عدّلته.' +
+        '<div class="mt-2"><button onclick="ZakirExams.adminSeedBuiltin()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-black transition">زرع الناقص من الامتحانات المدمجة</button></div></div>';
+    }
+
+    if (!rows.length) {
+      html += '<div class="text-center py-14 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800">' +
+        '<p class="font-black text-slate-700 dark:text-slate-200">لا توجد امتحانات في قاعدة البيانات بعد</p>' +
+        '<p class="text-sm text-slate-500 dark:text-slate-400 mt-1">ازرع السبعة الحاليين من الزر فوق، أو أضف امتحانًا جديدًا.</p></div>';
+    } else {
+      html += '<div class="space-y-3">' + rows.map(function (row, i) {
+        var e = row.data || {};
+        var totals = computeTotals(cloneObj(e));
+        return '<article class="bg-white dark:bg-slate-900 rounded-3xl border ' + (row.visible ? 'border-slate-200/80 dark:border-slate-800' : 'border-dashed border-slate-300 dark:border-slate-700 opacity-80') + ' shadow-sm p-4 sm:p-5">' +
+          '<div class="flex flex-wrap items-start justify-between gap-3">' +
+            '<div class="min-w-0">' +
+              '<div class="flex flex-wrap items-center gap-2 mb-1.5">' +
+                '<span class="text-[11px] font-black px-2.5 py-1 rounded-full ' + (row.visible ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200') + '">' + (row.visible ? 'ظاهر للطلاب' : 'مخفي') + '</span>' +
+                '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">' + esc(e.subject || '') + '</span>' +
+                '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">' + esc(e.type || '') + ' · ' + esc(e.year || '') + '</span>' +
+                '<span class="text-[11px] font-mono font-bold text-slate-400" dir="ltr">#exam=' + esc(row.id) + '</span>' +
+              '</div>' +
+              '<h3 class="text-base sm:text-lg font-black text-slate-800 dark:text-white leading-snug">' + esc(e.title || row.id) + '</h3>' +
+              '<p class="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">' + questionCount(e) + ' سؤال · درجة آلية ' + totals.auto + (totals.grand !== totals.auto ? ' من ' + totals.grand + ' (الباقي تصحيح ذاتي)' : '') + ' · ' + esc(e.minutes || '') + ' دقيقة · ترتيب ' + (i + 1) + ' من ' + rows.length + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex flex-wrap gap-1.5 mt-3">' +
+            adminBtn('ZakirExams.adminEdit(\'' + esc(row.id) + '\')', 'fa-pen', 'تعديل', 'bg-teal-600 hover:bg-teal-500 text-white') +
+            adminBtn('ZakirExams.adminPreview(\'' + esc(row.id) + '\')', 'fa-eye', 'معاينة', '') +
+            adminBtn('ZakirExams.adminToggleVisible(\'' + esc(row.id) + '\')', row.visible ? 'fa-eye-slash' : 'fa-eye', row.visible ? 'إخفاء' : 'إظهار', '') +
+            adminBtn('ZakirExams.adminMove(\'' + esc(row.id) + '\',-1)', 'fa-arrow-up', 'لأعلى', '', i === 0) +
+            adminBtn('ZakirExams.adminMove(\'' + esc(row.id) + '\',1)', 'fa-arrow-down', 'لأسفل', '', i === rows.length - 1) +
+            adminBtn('ZakirExams.adminDuplicate(\'' + esc(row.id) + '\')', 'fa-copy', 'نسخ', '') +
+            adminBtn('ZakirExams.adminExport(\'' + esc(row.id) + '\')', 'fa-file-export', 'تصدير JSON', '') +
+            adminBtn('ZakirExams.adminDelete(\'' + esc(row.id) + '\')', 'fa-trash', 'حذف', 'bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:hover:bg-rose-900 dark:text-rose-300') +
+          '</div></article>';
+      }).join('') + '</div>';
+    }
+    root.innerHTML = html;
+  }
+  function adminBtn(onclick, icon, label, cls, disabled) {
+    return '<button ' + (disabled ? 'disabled ' : '') + 'onclick="' + onclick + '" class="px-3 py-2 rounded-xl text-xs font-black transition ' +
+      (disabled ? 'bg-slate-50 dark:bg-slate-800/50 text-slate-300 dark:text-slate-600 cursor-not-allowed'
+                : (cls || 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200')) +
+      '"><i class="fa-solid ' + icon + ' ml-1"></i>' + label + '</button>';
+  }
+  function findAdminRow(id) {
+    return adminDisplayRows().filter(function (r) { return r.id === id; })[0] || null;
+  }
+  function nextSortOrder() {
+    return adminRows.reduce(function (m, r) { return Math.max(m, Number(r.sort_order) || 0); }, -1) + 1;
+  }
+
+  function adminRefresh() {
+    setAdminMsg('info', 'جاري التحديث من قاعدة البيانات…');
+    renderAdmin();
+    refreshExamOwner().then(function () { return loadExamsFromDb(); }).then(function () {
+      setAdminMsg('ok', examDataSource === 'db'
+        ? 'تم التحديث: القائمة من قاعدة البيانات (' + adminRows.length + ' امتحان).'
+        : 'تم التحديث: الجدول غير متاح أو فارغ، والقائمة المعروضة هي النسخة المدمجة الاحتياطية.');
+      renderAdmin();
+    });
+  }
+  function adminSeedBuiltin() {
+    if (!requireDb()) return;
+    var client = examsClient();
+    var rows = BUILTIN_EXAMS.map(function (e, i) {
+      return { id: e.id, data: normalizeExam(e), visible: true, sort_order: i, updated_at: new Date().toISOString() };
+    });
+    client.from('interactive_exams')
+      .upsert(rows, { onConflict: 'id', ignoreDuplicates: true })
+      .then(function (res) {
+        if (res.error) throw res.error;
+        return afterAdminMutation('تم زرع الامتحانات المدمجة الناقصة في قاعدة البيانات. تقدر دلوقتي تخفي وترتب وتعدل من هنا.');
+      })
+      .catch(adminFail);
+  }
+  function adminToggleVisible(id) {
+    if (!requireDb()) return;
+    var row = findAdminRow(id);
+    if (!row) return;
+    examsClient().from('interactive_exams')
+      .update({ visible: !row.visible, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .then(function (res) {
+        if (res.error) throw res.error;
+        return afterAdminMutation(row.visible
+          ? 'تم إخفاء «' + (row.data.title || id) + '» عن الطلاب.'
+          : 'تم إظهار «' + (row.data.title || id) + '» للطلاب.');
+      })
+      .catch(adminFail);
+  }
+  function adminMove(id, dir) {
+    if (!requireDb()) return;
+    var rows = adminRows.slice();
+    var i = rows.map(function (r) { return r.id; }).indexOf(id);
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= rows.length) return;
+    var tmp = rows[i]; rows[i] = rows[j]; rows[j] = tmp;
+    var updates = rows.map(function (r, idx) {
+      return { id: r.id, data: r.data, visible: r.visible, sort_order: idx, updated_at: new Date().toISOString() };
+    }).filter(function (r, idx) { return (Number(adminRows[idx].sort_order) || 0) !== idx || adminRows[idx].id !== r.id; });
+    examsClient().from('interactive_exams')
+      .upsert(updates, { onConflict: 'id' })
+      .then(function (res) {
+        if (res.error) throw res.error;
+        return afterAdminMutation('تم تحديث ترتيب الامتحانات.');
+      })
+      .catch(adminFail);
+  }
+  function adminDuplicate(id) {
+    if (!requireDb()) return;
+    var row = findAdminRow(id);
+    if (!row) return;
+    var data = normalizeExam(row.data);
+    data.id = uniqueExamId(id + '-copy', adminRows.map(function (r) { return r.id; }));
+    data.title = (data.title || id) + ' (نسخة)';
+    examsClient().from('interactive_exams')
+      .insert({ id: data.id, data: data, visible: false, sort_order: nextSortOrder(), updated_at: new Date().toISOString() })
+      .then(function (res) {
+        if (res.error) throw res.error;
+        return afterAdminMutation('تم نسخ الامتحان باسم «' + data.title + '» وهو مخفي حاليًا. عدّله ثم أظهره لما يجهز.');
+      })
+      .catch(adminFail);
+  }
+  function adminDelete(id) {
+    if (!requireDb()) return;
+    var row = findAdminRow(id);
+    if (!row) return;
+    if (!window.confirm('حذف امتحان «' + (row.data.title || id) + '» نهائيًا من المنصة؟\n\nلن يظهر للطلاب بعد الحذف، ولا يمكن التراجع. لو عايز تخفيه مؤقتًا بس، استخدم زر الإخفاء بدل الحذف.')) return;
+    examsClient().from('interactive_exams')
+      .delete()
+      .eq('id', id)
+      .then(function (res) {
+        if (res.error) throw res.error;
+        return afterAdminMutation('تم حذف «' + (row.data.title || id) + '» نهائيًا.');
+      })
+      .catch(adminFail);
+  }
+  function adminPreview(id) {
+    var row = findAdminRow(id);
+    if (!row) return;
+    showView('exams');
+    startExam(id, normalizeExam(row.data), { preview: true });
+  }
+  function downloadJson(filename, obj) {
+    var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  function adminExport(id) {
+    var row = findAdminRow(id);
+    if (!row) return;
+    downloadJson(id + '.json', {
+      id: row.id, visible: !!row.visible, sort_order: Number(row.sort_order) || 0,
+      data: normalizeExam(row.data)
+    });
+    setAdminMsg('ok', 'تم تصدير «' + (row.data.title || id) + '» ملف JSON. تقدر تستورده هنا في أي وقت كنسخة جديدة مخفية للمراجعة قبل النشر.');
+    renderAdmin();
+  }
+  function adminImportClick() {
+    var input = $('exam-import-file');
+    if (input) { input.value = ''; input.click(); }
+  }
+  function adminImportFile(input) {
+    var file = input && input.files && input.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var imported = parseExamImport(String(reader.result || ''));
+        var exam = imported.exam;
+        var existing = adminDisplayRows().map(function (r) { return r.id; });
+        var wantedId = exam.id || 'imported-exam';
+        exam.id = uniqueExamId(wantedId, existing);
+        adminDraft = exam;
+        adminDraftMeta = { isNew: true, originalId: null, visible: false, sort_order: nextSortOrder() };
+        adminErrors = [];
+        setAdminMsg('info', 'تم استيراد الملف كمسودة' + (exam.id !== wantedId ? ' بمعرّف جديد «' + exam.id + '» لأن المعرّف الأصلي مستخدم' : '') +
+          '، وهي مخفية عن الطلاب. راجع الأسئلة والإجابات، عاينها، ثم احفظ وأظهرها لما تجهز.');
+        renderAdmin();
+      } catch (e) {
+        setAdminMsg('err', 'فشل الاستيراد: ' + e.message);
+        renderAdmin();
+      }
+    };
+    reader.onerror = function () {
+      setAdminMsg('err', 'تعذّرت قراءة الملف. جرّب ملف JSON آخر.');
+      renderAdmin();
+    };
+    reader.readAsText(file);
+  }
+  function adminNew() {
+    adminDraft = blankExam();
+    adminDraftMeta = { isNew: true, originalId: null, visible: false, sort_order: nextSortOrder() };
+    adminErrors = [];
+    setAdminMsg('info', 'امتحان جديد مخفي عن الطلاب حتى تحفظه وتُظهره بنفسك. املأ البيانات والأسئلة، ثم عاين قبل الحفظ.');
+    renderAdmin();
+  }
+  function adminEdit(id) {
+    var row = findAdminRow(id);
+    if (!row) return;
+    adminDraft = cloneObj(row.data);
+    adminDraftMeta = {
+      // Existing exam (DB row or built-in draft): id stays locked and is
+      // excluded from the uniqueness check; saving upserts when DB is ready.
+      isNew: false, originalId: id,
+      visible: !!row.visible, sort_order: Number(row.sort_order) || 0
+    };
+    adminErrors = [];
+    setAdminMsg(dbWritable() ? null : 'info',
+      dbWritable() ? '' : 'أنت تعدّل نسخة مدمجة كمسودة. الحفظ لن يتم حتى يُنشأ جدول interactive_exams، لكن تقدر تعاين وتصدّر JSON من هنا.');
+    renderAdmin();
+  }
+  function adminCancelEditor() {
+    adminDraft = null; adminDraftMeta = null; adminErrors = [];
+    setAdminMsg('info', 'تم إلغاء التعديل ولم يُحفظ أي تغيير.');
+    renderAdmin();
+  }
+
+  /* ----- editor ----- */
+  function adminInput(label, value, oninput, opts) {
+    opts = opts || {};
+    return '<label class="block">' +
+      '<span class="block text-xs font-black text-slate-500 dark:text-slate-400 mb-1">' + label + '</span>' +
+      '<input type="' + (opts.type || 'text') + '" value="' + esc(value == null ? '' : value) + '" ' +
+        (opts.disabled ? 'disabled ' : '') +
+        (opts.dir ? 'dir="' + opts.dir + '" style="text-align:' + (opts.dir === 'rtl' ? 'right' : 'left') + '" ' : '') +
+        (opts.placeholder ? 'placeholder="' + esc(opts.placeholder) + '" ' : '') +
+        'oninput="' + oninput + '" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-sm text-slate-800 dark:text-white focus:outline-none focus:border-teal-500 disabled:opacity-60">' +
+      (opts.hint ? '<span class="block text-[11px] font-bold text-slate-400 mt-1">' + opts.hint + '</span>' : '') +
+      '</label>';
+  }
+  function adminTextarea(label, value, onchange, opts) {
+    opts = opts || {};
+    return '<label class="block">' +
+      '<span class="block text-xs font-black text-slate-500 dark:text-slate-400 mb-1">' + label + '</span>' +
+      '<textarea rows="' + (opts.rows || 3) + '" ' +
+        (opts.dir ? 'dir="' + opts.dir + '" style="text-align:' + (opts.dir === 'rtl' ? 'right' : 'left') + '" ' : '') +
+        (opts.placeholder ? 'placeholder="' + esc(opts.placeholder) + '" ' : '') +
+        'onchange="' + onchange + '" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-sm text-slate-800 dark:text-white focus:outline-none focus:border-teal-500">' + esc(value == null ? '' : value) + '</textarea>' +
+      (opts.hint ? '<span class="block text-[11px] font-bold text-slate-400 mt-1">' + opts.hint + '</span>' : '') +
+      '</label>';
+  }
+  function renderAdminEditor(root) {
+    var e = adminDraft, meta = adminDraftMeta;
+    var totals = computeTotals(cloneObj(e));
+    var html = '<div class="flex flex-wrap items-center justify-between gap-3 mb-4">' +
+      '<div><h2 class="text-2xl font-black text-slate-800 dark:text-white">' + (meta.isNew ? 'امتحان جديد' : 'تعديل امتحان') + '</h2>' +
+      '<p id="admin-totals" class="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">' + adminTotalsText(e, totals) + '</p></div>' +
+      '<div class="flex flex-wrap gap-2">' +
+        '<button onclick="ZakirExams.adminPreviewDraft()" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-black transition"><i class="fa-solid fa-eye ml-1"></i>معاينة</button>' +
+        '<button onclick="ZakirExams.adminExportDraft()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-black transition"><i class="fa-solid fa-file-export ml-1"></i>تصدير JSON</button>' +
+        '<button onclick="ZakirExams.adminSave()" class="px-4 py-2.5 rounded-xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-sm font-black shadow transition"><i class="fa-solid fa-floppy-disk ml-1"></i>حفظ</button>' +
+        '<button onclick="ZakirExams.adminCancelEditor()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-black transition">إلغاء</button>' +
+      '</div></div>';
+    html += adminMsgHtml();
+    if (adminErrors.length) {
+      html += '<div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 rounded-2xl px-4 py-3 mb-4 text-sm font-bold leading-relaxed">' +
+        '<p class="font-black mb-1">لم يُحفظ الامتحان. صلّح الأخطاء دي الأول:</p><ul class="list-disc pr-5 space-y-0.5">' +
+        adminErrors.map(function (err) { return '<li>' + esc(err) + '</li>'; }).join('') + '</ul></div>';
+    }
+    html += '<section class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-5 mb-5">' +
+      '<h3 class="font-black text-slate-800 dark:text-white mb-3">بيانات الامتحان</h3>' +
+      '<div class="grid sm:grid-cols-2 gap-3">' +
+        adminInput('العنوان', e.title, "ZakirExams.adminSet('title',this.value)", { placeholder: 'مثال: الامتحان المتوقع — السجلات الطبية' }) +
+        adminInput('معرّف الرابط (id)', e.id, "ZakirExams.adminSet('id',this.value)",
+          { dir: 'ltr', disabled: !meta.isNew, placeholder: 'medical-records-expected',
+            hint: meta.isNew ? 'حروف إنجليزية صغيرة وشرطات، ويظهر في الرابط #exam=…' : 'ثابت بعد الإنشاء حتى لا تنكسر الروابط المباشرة وأفضل الدرجات المحفوظة عند الطلاب.' }) +
+        adminInput('المادة', e.subject, "ZakirExams.adminSet('subject',this.value)") +
+        adminInput('النوع', e.type, "ZakirExams.adminSet('type',this.value)", { placeholder: 'امتحان متوقع / امتحان حقيقي' }) +
+        adminInput('السنة', e.year, "ZakirExams.adminSet('year',this.value)", { placeholder: 'متوقع 2027 / ترم أول 2026' }) +
+        adminInput('الوقت بالدقائق', e.minutes, "ZakirExams.adminSet('minutes',this.value)", { type: 'number', dir: 'ltr' }) +
+      '</div>' +
+      '<div class="grid gap-3 mt-3">' +
+        adminTextarea('الوصف / الملحوظة اللي تظهر على الكارت وفي أول الامتحان', e.note, "ZakirExams.adminSet('note',this.value)", { rows: 2 }) +
+        adminTextarea('نصيحة أخيرة تظهر بعد النتيجة (اختياري)', e.tip || '', "ZakirExams.adminSet('tip',this.value)", { rows: 2 }) +
+        '<label class="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800/70 rounded-xl px-3.5 py-3 cursor-pointer">' +
+          '<input type="checkbox" ' + (meta.visible ? 'checked ' : '') + 'onchange="ZakirExams.adminSetVisible(this.checked)" class="w-5 h-5 accent-teal-600">' +
+          '<span class="text-sm font-black text-slate-700 dark:text-slate-200">ظاهر للطلاب بعد الحفظ</span>' +
+          '<span class="text-xs font-bold text-slate-400">لو مش مفعّلة، الامتحان يفضل مخفي وتقدر تعاينه انت بس.</span>' +
+        '</label>' +
+      '</div></section>';
+
+    (e.sections || []).forEach(function (sec, si) {
+      html += '<section class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-5 mb-5">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
+          '<h3 class="font-black text-slate-800 dark:text-white">القسم ' + (si + 1) + ' <span class="text-xs font-bold text-slate-400">(' + (sec.questions || []).length + ' سؤال)</span></h3>' +
+          '<div class="flex flex-wrap gap-1.5">' +
+            adminBtn('ZakirExams.adminMoveSection(' + si + ',-1)', 'fa-arrow-up', 'لأعلى', '', si === 0) +
+            adminBtn('ZakirExams.adminMoveSection(' + si + ',1)', 'fa-arrow-down', 'لأسفل', '', si === e.sections.length - 1) +
+            adminBtn('ZakirExams.adminAddQuestion(' + si + ')', 'fa-plus', 'سؤال جديد', 'bg-teal-600 hover:bg-teal-500 text-white') +
+            adminBtn('ZakirExams.adminRemoveSection(' + si + ')', 'fa-trash', 'حذف القسم', 'bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:hover:bg-rose-900 dark:text-rose-300') +
+          '</div></div>' +
+        '<div class="grid gap-3 mb-4">' +
+          adminInput('عنوان القسم (يظهر للطالب)', sec.title, "ZakirExams.adminSet('sections." + si + ".title',this.value)", { dir: 'ltr', placeholder: 'Q1: Choose the correct answer' }) +
+          adminTextarea('مقدمة القسم / بيانات المسألة أو القطعة (اختياري)', sec.intro || '', "ZakirExams.adminSet('sections." + si + ".intro',this.value)", { rows: 3, dir: 'ltr' }) +
+        '</div>' +
+        '<div class="space-y-4">' +
+        (sec.questions || []).map(function (q, qi) { return adminQuestionHtml(q, si, qi, sec.questions.length); }).join('') +
+        '</div></section>';
+    });
+
+    html += '<div class="flex flex-col sm:flex-row gap-2 pb-6">' +
+      '<button onclick="ZakirExams.adminAddSection()" class="flex-1 px-5 py-3.5 rounded-2xl border-2 border-dashed border-teal-400 text-teal-700 dark:text-teal-300 font-black hover:bg-teal-50 dark:hover:bg-teal-950/40 transition"><i class="fa-solid fa-plus ml-1"></i>إضافة قسم جديد</button>' +
+      '<button onclick="ZakirExams.adminSave()" class="flex-1 px-5 py-3.5 rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-black shadow transition"><i class="fa-solid fa-floppy-disk ml-1"></i>حفظ الامتحان</button>' +
+      '<button onclick="ZakirExams.adminCancelEditor()" class="px-5 py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-black text-slate-700 dark:text-slate-200 transition">إلغاء من غير حفظ</button>' +
+      '</div>';
+    root.innerHTML = html;
+  }
+  function adminTotalsText(e, totals) {
+    return questionCount(e) + ' سؤال · درجة آلية ' + totals.auto +
+      (totals.grand !== totals.auto ? ' من ' + totals.grand + ' (الباقي تصحيح ذاتي)' : '') +
+      ' · ' + (e.minutes || 0) + ' دقيقة · ' + (adminDraftMeta && adminDraftMeta.visible ? 'سيظهر للطلاب بعد الحفظ' : 'مخفي عن الطلاب');
+  }
+  function refreshAdminTotals() {
+    var el = $('admin-totals');
+    if (el && adminDraft) el.textContent = adminTotalsText(adminDraft, computeTotals(cloneObj(adminDraft)));
+  }
+  function adminQuestionHtml(q, si, qi, count) {
+    var base = 'sections.' + si + '.questions.' + qi;
+    var html = '<article class="border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 sm:p-4 bg-slate-50/60 dark:bg-slate-800/40">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
+        '<span class="text-sm font-black text-teal-700 dark:text-teal-300">سؤال ' + (qi + 1) + '</span>' +
+        '<div class="flex flex-wrap items-center gap-1.5">' +
+          '<select onchange="ZakirExams.adminSetType(' + si + ',' + qi + ',this.value)" aria-label="نوع السؤال" class="px-2.5 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 focus:outline-none focus:border-teal-500">' +
+            Object.keys(QUESTION_TYPES).map(function (t) {
+              return '<option value="' + t + '"' + (q.type === t ? ' selected' : '') + '>' + QUESTION_TYPES[t] + '</option>';
+            }).join('') +
+          '</select>' +
+          adminBtn('ZakirExams.adminMoveQuestion(' + si + ',' + qi + ',-1)', 'fa-arrow-up', '', '', qi === 0) +
+          adminBtn('ZakirExams.adminMoveQuestion(' + si + ',' + qi + ',1)', 'fa-arrow-down', '', '', qi === count - 1) +
+          adminBtn('ZakirExams.adminRemoveQuestion(' + si + ',' + qi + ')', 'fa-trash', 'حذف', 'bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:hover:bg-rose-900 dark:text-rose-300') +
+        '</div></div>' +
+      '<div class="grid gap-3">' +
+        adminTextarea('نص السؤال', q.prompt, "ZakirExams.adminSet('" + base + ".prompt',this.value)", { rows: 2, dir: q.type === 'self' && q.dir === 'rtl' ? 'rtl' : 'ltr' });
+
+    if (q.type === 'tf') {
+      html += '<label class="block"><span class="block text-xs font-black text-slate-500 dark:text-slate-400 mb-1">الإجابة الصحيحة</span>' +
+        '<select onchange="ZakirExams.adminSet(\'' + base + '.answer\',this.value)" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-black text-sm text-slate-800 dark:text-white focus:outline-none focus:border-teal-500" dir="ltr">' +
+        '<option value="0"' + (q.answer === 0 ? ' selected' : '') + '>True</option>' +
+        '<option value="1"' + (q.answer === 1 ? ' selected' : '') + '>False</option></select></label>';
+    } else if (q.type === 'mcq' || q.type === 'match') {
+      html += adminTextarea(q.type === 'match' ? 'جمل التوصيل (كل جملة في سطر، بالترتيب اللي هيظهر للطالب)' : 'الاختيارات (كل اختيار في سطر)',
+          (q.options || []).join('\n'),
+          'ZakirExams.adminSetOptions(' + si + ',' + qi + ',this.value)',
+          { rows: Math.max(3, (q.options || []).length), dir: 'ltr', hint: 'بعد ما تخلص كتابة الاختيارات وتبعد عن الخانة، حدّد الإجابة الصحيحة من القائمة تحت.' }) +
+        '<label class="block"><span class="block text-xs font-black text-slate-500 dark:text-slate-400 mb-1">الإجابة الصحيحة</span>' +
+        '<select onchange="ZakirExams.adminSet(\'' + base + '.answer\',this.value)" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-sm text-slate-800 dark:text-white focus:outline-none focus:border-teal-500" dir="ltr" style="text-align:left">' +
+          (q.options || []).map(function (opt, oi) {
+            return '<option value="' + oi + '"' + (q.answer === oi ? ' selected' : '') + '>' + 'ABCD'[oi] + ') ' + esc(opt || '(فارغ)') + '</option>';
+          }).join('') +
+        '</select></label>';
+    } else if (q.type === 'text') {
+      html += '<div class="grid sm:grid-cols-2 gap-3">' +
+        adminInput('الاسم الكامل الصحيح', q.answerText, "ZakirExams.adminSet('" + base + ".answerText',this.value)", { dir: 'ltr', placeholder: 'Electronic Health Record' }) +
+        adminTextarea('صيغ مقبولة إضافية (كل صيغة في سطر، اختياري)', (q.accepted || []).filter(function (a) { return a !== q.answerText; }).join('\n'),
+          'ZakirExams.adminSetAccepted(' + si + ',' + qi + ',this.value)',
+          { rows: 2, dir: 'ltr', hint: 'المقارنة بتتجاهل حالة الأحرف والمسافات والشرطات تلقائيًا.' }) +
+        '</div>';
+    } else if (q.type === 'numeric') {
+      html += '<div class="grid grid-cols-3 gap-3">' +
+        adminInput('الإجابة الرقمية الصحيحة', q.answerNum, "ZakirExams.adminSet('" + base + ".answerNum',this.value)", { dir: 'ltr', placeholder: '12.5' }) +
+        adminInput('هامش التسامح ±', q.tol, "ZakirExams.adminSet('" + base + ".tol',this.value)", { dir: 'ltr', placeholder: '0.1' }) +
+        adminInput('الوحدة (اختياري)', q.unit || '', "ZakirExams.adminSet('" + base + ".unit',this.value)", { dir: 'ltr', placeholder: '%' }) +
+        '</div>';
+    } else if (q.type === 'self') {
+      html += adminTextarea('الإجابة النموذجية (تظهر للطالب بعد التسليم ليقيّم نفسه)', q.answerText,
+          "ZakirExams.adminSet('" + base + ".answerText',this.value)", { rows: 4, dir: q.dir === 'rtl' ? 'rtl' : 'ltr' }) +
+        '<label class="block"><span class="block text-xs font-black text-slate-500 dark:text-slate-400 mb-1">اتجاه خانة إجابة الطالب</span>' +
+        '<select onchange="ZakirExams.adminSetType(' + si + ',' + qi + ',\'self\',this.value)" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-black text-sm text-slate-800 dark:text-white focus:outline-none focus:border-teal-500">' +
+        '<option value="ltr"' + (q.dir !== 'rtl' ? ' selected' : '') + '>إنجليزي (يسار ليمين)</option>' +
+        '<option value="rtl"' + (q.dir === 'rtl' ? ' selected' : '') + '>عربي (يمين لليسار) — للترجمة</option></select></label>';
+    }
+
+    html += '<div class="grid sm:grid-cols-[130px_1fr] gap-3">' +
+        adminInput('الدرجة', q.marks, "ZakirExams.adminSet('" + base + ".marks',this.value)", { type: 'number', dir: 'ltr' }) +
+        adminTextarea('شرح «ببساطة» اللي يظهر في التصحيح', q.exp, "ZakirExams.adminSet('" + base + ".exp',this.value)", { rows: 2 }) +
+      '</div></div></article>';
+    return html;
+  }
+  function adminSet(path, value) {
+    if (!adminDraft) return;
+    var parts = path.split('.');
+    var obj = adminDraft;
+    for (var i = 0; i < parts.length - 1; i++) obj = obj[parts[i]];
+    var key = parts[parts.length - 1];
+    if (key === 'minutes' || key === 'marks' || key === 'tol') value = parseFloat(value);
+    if (key === 'answer') value = parseInt(value, 10);
+    if (key === 'answerNum') value = value;
+    obj[key] = value;
+    if (key === 'marks' || key === 'minutes') refreshAdminTotals();
+  }
+  function adminSetVisible(checked) {
+    if (adminDraftMeta) adminDraftMeta.visible = !!checked;
+    refreshAdminTotals();
+  }
+  function adminSetOptions(si, qi, value) {
+    if (!adminDraft) return;
+    var q = adminDraft.sections[si].questions[qi];
+    q.options = String(value).split('\n').map(function (s) { return s.trim(); });
+    if (!(q.answer >= 0 && q.answer < q.options.length)) q.answer = 0;
+    renderAdmin();
+  }
+  function adminSetAccepted(si, qi, value) {
+    if (!adminDraft) return;
+    var q = adminDraft.sections[si].questions[qi];
+    q.accepted = String(value).split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+  function adminSetType(si, qi, type, dir) {
+    if (!adminDraft) return;
+    var old = adminDraft.sections[si].questions[qi];
+    if (old.type === type && type !== 'self') return;
+    if (old.type === 'self' && type === 'self') { old.dir = dir === 'rtl' ? 'rtl' : 'ltr'; renderAdmin(); return; }
+    var q = blankQuestion(type);
+    q.prompt = old.prompt || '';
+    q.exp = old.exp || '';
+    q.marks = old.marks || 2;
+    if ((type === 'mcq' || type === 'match') && Array.isArray(old.options) && old.options.length >= 2 && old.type !== 'tf') {
+      q.options = old.options.slice();
+      q.answer = old.answer >= 0 && old.answer < q.options.length ? old.answer : 0;
+    }
+    if ((type === 'text' || type === 'self') && old.answerText) q.answerText = old.answerText;
+    adminDraft.sections[si].questions[qi] = q;
+    renderAdmin();
+  }
+  function adminAddSection() {
+    if (!adminDraft) return;
+    adminDraft.sections.push({
+      title: 'Q' + (adminDraft.sections.length + 1) + ': ', marks: 0,
+      questions: [blankQuestion('mcq')]
+    });
+    renderAdmin();
+  }
+  function adminRemoveSection(si) {
+    if (!adminDraft) return;
+    var sec = adminDraft.sections[si];
+    if (!window.confirm('حذف القسم «' + (sec.title || si + 1) + '» بكل أسئلته (' + sec.questions.length + ') من المسودة؟')) return;
+    adminDraft.sections.splice(si, 1);
+    renderAdmin();
+  }
+  function adminMoveSection(si, dir) {
+    if (!adminDraft) return;
+    var j = si + dir;
+    if (j < 0 || j >= adminDraft.sections.length) return;
+    var tmp = adminDraft.sections[si];
+    adminDraft.sections[si] = adminDraft.sections[j];
+    adminDraft.sections[j] = tmp;
+    renderAdmin();
+  }
+  function adminAddQuestion(si) {
+    if (!adminDraft) return;
+    adminDraft.sections[si].questions.push(blankQuestion('mcq'));
+    renderAdmin();
+  }
+  function adminRemoveQuestion(si, qi) {
+    if (!adminDraft) return;
+    if (!window.confirm('حذف السؤال ' + (qi + 1) + ' من القسم ' + (si + 1) + ' من المسودة؟')) return;
+    adminDraft.sections[si].questions.splice(qi, 1);
+    renderAdmin();
+  }
+  function adminMoveQuestion(si, qi, dir) {
+    if (!adminDraft) return;
+    var qs = adminDraft.sections[si].questions;
+    var j = qi + dir;
+    if (j < 0 || j >= qs.length) return;
+    var tmp = qs[qi]; qs[qi] = qs[j]; qs[j] = tmp;
+    renderAdmin();
+  }
+  function validatedDraft() {
+    var existing = adminDisplayRows().map(function (r) { return r.id; });
+    return validateExam(adminDraft, existing, adminDraftMeta ? adminDraftMeta.originalId : null);
+  }
+  function adminPreviewDraft() {
+    if (!adminDraft) return;
+    var v = validatedDraft();
+    adminErrors = v.errors;
+    if (v.errors.length) {
+      setAdminMsg('err', 'المعاينة محتاجة مسودة سليمة الأول. صلّح الأخطاء اللي تحت.');
+      renderAdmin();
+      return;
+    }
+    adminErrors = [];
+    showView('exams');
+    startExam(v.exam.id, v.exam, { preview: true, unsaved: true });
+  }
+  function adminExportDraft() {
+    if (!adminDraft) return;
+    var v = validatedDraft();
+    adminErrors = v.errors;
+    if (v.errors.length) {
+      setAdminMsg('err', 'التصدير محتاج مسودة سليمة الأول. صلّح الأخطاء اللي تحت.');
+      renderAdmin();
+      return;
+    }
+    adminErrors = [];
+    downloadJson(v.exam.id + '.json', {
+      id: v.exam.id, visible: !!adminDraftMeta.visible,
+      sort_order: Number(adminDraftMeta.sort_order) || 0, data: v.exam
+    });
+    setAdminMsg('ok', 'تم تصدير المسودة ملف JSON. دي نسخة احتياطية على جهازك، والحفظ على المنصة لسه محتاج زر الحفظ.');
+    renderAdmin();
+  }
+  function adminSave() {
+    if (!adminDraft || !adminDraftMeta) return;
+    var v = validatedDraft();
+    adminErrors = v.errors;
+    if (v.errors.length) {
+      setAdminMsg('err', 'لم يُحفظ الامتحان. صلّح أخطاء التحقق اللي تحت ثم احفظ تاني.');
+      renderAdmin();
+      return;
+    }
+    if (!dbWritable()) {
+      setAdminMsg('err', examDbStatus === 'missing' || examDbStatus === 'unknown'
+        ? dbMissingText()
+        : 'تعذّر الوصول إلى جدول الامتحانات في Supabase حاليًا، فلم يُحفظ أي شيء. مسودتك لسه مفتوحة هنا؛ صدّرها JSON كنسخة احتياطية أو حدّث الصفحة وحاول تاني.');
+      renderAdmin();
+      return;
+    }
+    var row = {
+      id: v.exam.id, data: v.exam, visible: !!adminDraftMeta.visible,
+      sort_order: Number(adminDraftMeta.sort_order) || 0,
+      updated_at: new Date().toISOString()
+    };
+    var wasNew = adminDraftMeta.isNew;
+    examsClient().from('interactive_exams')
+      .upsert(row, { onConflict: 'id' })
+      .then(function (res) {
+        if (res.error) throw res.error;
+        adminDraft = null; adminDraftMeta = null; adminErrors = [];
+        return afterAdminMutation('تم حفظ «' + v.exam.title + '» في قاعدة البيانات' +
+          (row.visible ? ' وهو ظاهر للطلاب دلوقتي.' : ' وهو مخفي عن الطلاب حتى تُظهره.') +
+          (wasNew ? ' رابط الامتحان: #exam=' + v.exam.id : ''));
+      })
+      .catch(adminFail);
+  }
 
   /* ---------- init / deep links ---------- */
-  function init() {
+  function initView() {
     var hash = location.hash || '';
     if (hash.indexOf('#exam=') === 0) {
       var id = hash.slice(6);
       if (EXAMS.some(function (e) { return e.id === id; })) { showView('exams'); startExam(id); return; }
+      showView('exams'); // hidden or unknown exam: show the list, never a dead page
+      return;
     }
     if (hash === '#exams') showView('exams');
+    if (hash === '#exam-admin') showView('admin');
+  }
+  function init() {
+    var loaded = loadExamsFromDb();
+    refreshExamOwner();
+    var timeout = new Promise(function (resolve) { setTimeout(resolve, 4000); });
+    Promise.race([loaded, timeout]).then(initView);
+    loaded.then(function () {
+      updateAdminTab();
+      if (currentView === 'exams' && !currentExam) renderExamList();
+      if (currentView === 'admin') renderAdmin();
+      // Deep link opened the built-in copy, then the DB said it is hidden.
+      if (currentExam && !previewMode && examDataSource === 'db' &&
+          !EXAMS.some(function (e) { return e.id === currentExam.id; })) {
+        currentExam = null;
+        showView('exams');
+        showExamToast('الامتحان ده غير متاح حاليًا. دي قائمة الامتحانات المتاحة.');
+      }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
@@ -4383,7 +5450,36 @@
     jumpSection: jumpSection, toggleTimer: toggleTimer, submit: submitExam,
     closeBlankModal: closeBlankModal, goFirstBlank: goFirstBlank, submitAnyway: submitAnyway,
     retry: retry, backToList: backToList, shareExam: shareExam, shareResult: shareResult,
-    _test: { EXAMS: EXAMS, scoreExam: scoreExam, normalizeText: normalizeText, questionCount: questionCount, parseNumber: parseNumber, isCorrect: isCorrect, selfMarks: selfMarks }
+    adminRefresh: adminRefresh, adminSeedBuiltin: adminSeedBuiltin,
+    adminToggleVisible: adminToggleVisible, adminMove: adminMove,
+    adminDuplicate: adminDuplicate, adminDelete: adminDelete,
+    adminPreview: adminPreview, adminExport: adminExport,
+    adminImportClick: adminImportClick, adminImportFile: adminImportFile,
+    adminNew: adminNew, adminEdit: adminEdit, adminCancelEditor: adminCancelEditor,
+    adminSet: adminSet, adminSetVisible: adminSetVisible,
+    adminSetOptions: adminSetOptions, adminSetAccepted: adminSetAccepted,
+    adminSetType: adminSetType, adminAddSection: adminAddSection,
+    adminRemoveSection: adminRemoveSection, adminMoveSection: adminMoveSection,
+    adminAddQuestion: adminAddQuestion, adminRemoveQuestion: adminRemoveQuestion,
+    adminMoveQuestion: adminMoveQuestion, adminPreviewDraft: adminPreviewDraft,
+    adminExportDraft: adminExportDraft, adminSave: adminSave,
+    _test: {
+      EXAMS: EXAMS, BUILTIN_EXAMS: BUILTIN_EXAMS, scoreExam: scoreExam,
+      normalizeText: normalizeText, questionCount: questionCount,
+      parseNumber: parseNumber, isCorrect: isCorrect, selfMarks: selfMarks,
+      validateExam: validateExam, normalizeExam: normalizeExam,
+      computeTotals: computeTotals, parseExamImport: parseExamImport,
+      uniqueExamId: uniqueExamId, blankExam: blankExam,
+      loadExamsFromDb: loadExamsFromDb, refreshExamOwner: refreshExamOwner,
+      setClientForTest: function (c) { sbExams = c; },
+      state: function () {
+        return {
+          source: examDataSource, dbStatus: examDbStatus, owner: isExamOwner,
+          rows: adminRows, exams: EXAMS, view: currentView,
+          draft: adminDraft, draftMeta: adminDraftMeta, msg: adminMsg, errors: adminErrors
+        };
+      }
+    }
   };
 })();
 
