@@ -3446,10 +3446,12 @@
 (function () {
   'use strict';
 
-  function tf(prompt, answer, exp) { return { type: 'tf', prompt: prompt, options: ['True', 'False'], answer: answer ? 0 : 1, exp: exp, marks: 2 }; }
-  function mcq(prompt, options, answer, exp) { return { type: 'mcq', prompt: prompt, options: options, answer: answer, exp: exp, marks: 2 }; }
-  function match(left, options, answer, exp) { return { type: 'match', prompt: left, options: options, answer: answer, exp: exp, marks: 4 }; }
-  function term(abbr, full, accepted, exp) { return { type: 'text', prompt: abbr, answerText: full, accepted: accepted, exp: exp, marks: 2 }; }
+  function tf(prompt, answer, exp, marks) { return { type: 'tf', prompt: prompt, options: ['True', 'False'], answer: answer ? 0 : 1, exp: exp, marks: marks || 2 }; }
+  function mcq(prompt, options, answer, exp, marks) { return { type: 'mcq', prompt: prompt, options: options, answer: answer, exp: exp, marks: marks || 2 }; }
+  function match(left, options, answer, exp, marks) { return { type: 'match', prompt: left, options: options, answer: answer, exp: exp, marks: marks || 4 }; }
+  function term(abbr, full, accepted, exp, marks) { return { type: 'text', prompt: abbr, answerText: full, accepted: accepted, exp: exp, marks: marks || 2 }; }
+  function num(prompt, answer, tol, marks, exp, unit) { return { type: 'numeric', prompt: prompt, answerNum: answer, tol: tol, unit: unit || '', exp: exp, marks: marks }; }
+  function self(prompt, model, marks, exp, dir) { return { type: 'self', prompt: prompt, answerText: model, exp: exp, marks: marks, dir: dir || 'ltr' }; }
 
   var MATCH_OPTS_EXPECTED = [
     '1. Important particularly to the patient and in legal matters',
@@ -3473,7 +3475,7 @@
       subject: 'نظم المعلومات الصحية',
       type: 'امتحان متوقع',
       year: 'متوقع 2027',
-      total: 80, minutes: 120,
+      total: 80, grandTotal: 80, minutes: 120,
       note: 'مبني من تحليل الامتحانات السابقة 2019–2026 والأسئلة الأكثر تكرارًا، بنفس شكل الامتحان ودرجاته.',
       sections: [
         { title: 'Q1: True or False', marks: 20, questions: [
@@ -3527,7 +3529,7 @@
       subject: 'نظم المعلومات الصحية',
       type: 'امتحان حقيقي',
       year: '2026',
-      total: 80, minutes: 120,
+      total: 80, grandTotal: 80, minutes: 120,
       note: 'نفس أسئلة ورقة الامتحان الحقيقية ترم أول 2026، شعبة التسجيل الطبي والإحصاء، بنفس الترتيب والدرجات.',
       sections: [
         { title: 'Q1: Put True (✓) or False (×)', marks: 20, questions: [
@@ -3575,8 +3577,289 @@
         ]}
       ]
     }
-  ];
+    ,
+    {
+      id: 'medical-records-expected',
+      title: 'الامتحان المتوقع — السجلات الطبية',
+      subject: 'السجلات الطبية',
+      type: 'امتحان متوقع',
+      year: 'متوقع 2027',
+      total: 70, grandTotal: 80, minutes: 120,
+      note: 'مبني من تحليل الامتحانات السابقة بنفس شكل 2024–2025: صح/غلط 30 + اختياري 30 + إكمال 10 + تعريفات 10. الدرجة الآلية 70، وقسم التعريفات (10 درجات) تصحيح ذاتي بالإجابة النموذجية بعد التسليم.',
+      tip: 'في صح/غلط دوّر على only وmis- الناقصة وadmission بدل operation. وفي الاختياري EXCEPT يعني اختر الدخيل، ولا تختار أبدًا عدد سنوات للاحتفاظ — الإجابة Hospital policy.',
+      sections: [
+        { title: 'Q1: Mark True or False', marks: 30, questions: [
+          tf('Medical record assists in protecting the legal interests of the patient only.', false, 'الفخ only: السجل يحمي المريض والطبيب والمستشفى، الثلاثة.', 3),
+          tf('MPI card should contain some medical information about the patient.', false, 'بطاقة MPI بيانات تعريف فقط، لا معلومات طبية.', 3),
+          tf('Inaccessibility is a common drawback of electronic records.', false, 'عدم الإتاحة عيب السجل الورقي، وعيب الإلكتروني هو downtime.', 3),
+          tf('Hybrid record provides an alternative to use both paper and electronic record, but needs extra staff.', true, 'ميزة الهجين وعيبه في جملة واحدة صح: يجمع الورقي والإلكتروني ويحتاج موظفين إضافيين.', 3),
+          tf('Post-Operative Note is completed and signed within 24 hours of admission.', false, 'ملاحظة ما بعد العملية تُستكمل فورًا بعد الجراحة، لا خلال 24 ساعة من الدخول.', 3),
+          tf('Operative Note is dictated and signed within 24 hours of operation/procedure.', true, 'تقرير العملية يُملى ويُوقّع خلال 24 ساعة من العملية.', 3),
+          tf('Methods used for filing MPI include phonetics only.', false, 'الفخ only: حفظ MPI أبجدي وصوتي معًا.', 3),
+          tf('Basic record forms reflect the minimum level of care to every admitted patient.', true, 'النماذج الأساسية تعكس الحد الأدنى للرعاية لكل مريض مقبول.', 3),
+          tf('Patient identification is increasingly recognized as a widespread problem.', false, 'الفخ في البادئة الناقصة: المشكلة هي خطأ التعريف misidentification.', 3),
+          tf('All destruction of medical records should be in accordance with hospital policy.', true, 'إتلاف السجلات كله حسب سياسة المستشفى.', 3)
+        ]},
+        { title: 'Q2: Choose the correct answer', marks: 30, questions: [
+          mcq('Medical record divided into four major sections:', ['Administrative/Financial/Legal/Clinical', 'Legal only', 'Clinical only'], 0, 'الأقسام الأربعة: إداري ومالي وقانوني وإكلينيكي، تكررت في كل الامتحانات.', 3),
+          mcq('…… prohibits talking about patients in hallways/elevators:', ['Timeliness', 'Confidentiality', 'Relevancy'], 1, 'السرية تمنع الكلام عن المرضى في الطرقات والمصاعد.', 3),
+          mcq('Primary guide to locating a record in numerical filing:', ['Discharge register', 'MPI', 'Physician index'], 1, 'MPI هو الدليل الأساسي لتحديد مكان السجل في الحفظ الرقمي.', 3),
+          mcq('History & Physical within …… hours of admission:', ['12', '24', '72'], 1, 'التاريخ والفحص خلال 24 ساعة من الدخول.', 3),
+          mcq('Patients\' records must be kept for:', ['5 years', '15 years', 'According to hospital policy'], 2, 'مدة الاحتفاظ حسب سياسة المستشفى، لا عدد سنوات ثابت أبدًا.', 3),
+          mcq('Functions of MR department EXCEPT:', ['Admission', 'Discharge', 'Documentation of clinical examination'], 2, 'EXCEPT يعني الدخيل: توثيق الفحص الإكلينيكي شغل الطبيب لا قسم السجلات.', 3),
+          mcq('Paper record disadvantage:', ['Downtime', 'Simultaneous use impossible', 'Cheap'], 1, 'السجل الورقي لا يستخدمه اثنان معًا في نفس الوقت.', 3),
+          mcq('Inaccuracies may result in adverse …… outcomes:', ['Healthcare', 'Prove', 'Gateway'], 0, 'عدم الدقة يؤدي لنتائج صحية سلبية adverse healthcare outcomes.', 3),
+          mcq('Signed consent + authorization for release =', ['Financial', 'Legal', 'Clinical data'], 1, 'الموافقة الموقعة وتصريح الإفشاء بيانات قانونية.', 3),
+          mcq('Medical record may be:', ['Paper', 'Electronic', 'Hybrid', 'All of the above'], 3, 'السجل قد يكون ورقيًا أو إلكترونيًا أو هجينًا، فالإجابة الكل.', 3)
+        ]},
+        { title: 'Q3: Complete', marks: 10, questions: [
+          term('…… is a digital version of the traditional paper-based medical record for an individual.', 'EMR (Electronic Medical Record)', ['EMR', 'Electronic Medical Record'], 'ده تعريف EMR: النسخة الرقمية من السجل الورقي للفرد.', 2),
+          term('…… protection of data from unauthorized modification, destruction or disclosure.', 'Data security', ['Data security', 'Security'], 'حماية البيانات من التعديل أو الإتلاف أو الإفشاء غير المصرح = أمن البيانات.', 2),
+          term('SOAP means: S…… O…… A…… P……', 'Subjective, Objective, Assessment, Plan', ['Subjective Objective Assessment Plan'], 'شكوى المريض، الفحص الموضوعي، التقييم، الخطة.', 2),
+          term('Master patient index should be kept in ……', 'Medical Record Department', ['Medical Record Department', 'Medical Records Department', 'MR Department'], 'MPI يُحفظ في قسم السجلات الطبية.', 2),
+          term('…… any action that prevents recovery of information from the storage medium.', 'Data destruction / erasure (disposal)', ['Data destruction', 'Destruction', 'Data erasure', 'Erasure', 'Disposal'], 'إتلاف لا يمكن استرجاع المعلومات بعده، ويتم حسب السياسة.', 2)
+        ]},
+        { title: 'Q4: Define / short note (self-check)', marks: 10, questions: [
+          self('Definition of medical record.', 'Collection of information concerning a patient and his/her health care, created and maintained in the regular course of providing health care.', 2, 'اكتب التعريف الحرفي: مجموعة معلومات عن المريض ورعايته الصحية تُنشأ وتُحفظ أثناء تقديم الرعاية. قارن إجابتك بالنموذج وقيّم نفسك من درجتين.'),
+          self('Legal data.', 'Signed consent for treatment + authorization for release of information.', 2, 'البيانات القانونية عنصران: موافقة موقعة على العلاج وتصريح بإفشاء المعلومات.'),
+          self('CPOE.', 'Computerized Physician Order Entry — lab, pharmacy and radiology orders entered electronically by the physician.', 2, 'أوامر الطبيب بالكمبيوتر: تحاليل وصيدلية وأشعة إلكترونيًا.'),
+          self('Characteristics of a good medical record.', 'Accuracy, completeness, relevancy, timeliness, legibility and confidentiality — never ambiguity.', 2, 'خصائص السجل الجيد: دقة واكتمال وملاءمة وتوقيت ووضوح خط وسرية، وبلا غموض أبدًا.'),
+          self('Functional components of EHR system.', 'Integrated view of patient data, simultaneous access, sharing records, CPOE, results reporting, decision support and safer prescribing.', 2, 'مكونات EHR الوظيفية: عرض متكامل لبيانات المريض، وصول متزامن، مشاركة السجلات، CPOE، النتائج، دعم القرار ووصف أكثر أمانًا.')
+        ]}
+      ]
+    },
+    {
+      id: 'irs-expected',
+      title: 'الامتحان المتوقع — نظم الحفظ والاسترجاع',
+      subject: 'نظم الحفظ والاسترجاع',
+      type: 'امتحان متوقع',
+      year: 'متوقع 2027',
+      total: 84, grandTotal: 90, minutes: 120,
+      note: 'مبني من أسئلة حقيقية بنفس شكل ودرجات 2024–2025: اختياري 20 + صح/غلط 20 + توصيل 20 + إكمال 20 + مسألة وتعريفات 10. الدرجة الآلية 84، والتعريفات الثلاثة (6 درجات) تصحيح ذاتي.',
+      tip: 'فخاخ المادة الثمانية: only، تبديل صفة، تبديل تعريف، مكان قناع القطع، All، وترتيب الخطوات. وفي المسألة ابدأ بالاستدعاء Recall ثم الدقة Precision.',
+      sections: [
+        { title: 'Q1: Choose the correct answer', marks: 20, questions: [
+          mcq('Two major measures of IR effectiveness:', ['Precision & Recall', 'Speed & Cost', 'Size & Time', 'Storage & Maintenance'], 0, 'مقياسا فعالية الاسترجاع كل سنة: الدقة والاستدعاء.'),
+          mcq('Search has 85% precision → overhead reviewing non-relevant:', ['85%', '15%', '0%', '100%'], 1, 'الجهد الضائع = 100 − الدقة = 15%.'),
+          mcq('Queries differ from profiles: typically …… and focused:', ['long', 'complex', 'short', 'detailed'], 2, 'الاستعلام قصير ومركز، والبروفايل أطول وأكثر مصطلحات.'),
+          mcq('Mask computer* matches:', ['minicomputer', 'computers', 'microcomputer', 'none'], 1, 'النجمة في الآخر تعني أي نهاية بعد computer، فتطابق computers ولا تطابق ما قبلها حروف.'),
+          mcq('Recursively subdivided rectangles, parent–child:', ['Cone-tree', 'Perspective wall', 'Tree map', 'Worlds-within-worlds'], 2, 'المستطيلات المتقسمة تكراريًا أب وابن = Tree map.'),
+          mcq('Smallest complete unit processed by system:', ['Symbol', 'Item', 'Record', 'File'], 1, 'أصغر وحدة كاملة يعالجها النظام هي Item.'),
+          mcq('DBMS optimized to handle:', ['fuzzy text', 'structured data', 'images only', 'natural language'], 1, 'DBMS للبيانات المهيكلة، ونظام الاسترجاع للنص غير المهيكل.'),
+          mcq('Most significant disadvantage of natural language:', ['universality', 'friendliness', 'ambiguity', 'precision'], 2, 'أكبر عيب في اللغة الطبيعية هو الغموض ambiguity.'),
+          mcq('SDI is also known as:', ['Query', 'Profile', 'Mail', 'Index'], 2, 'SDI = Mail، زوج ثابت كل سنة.'),
+          mcq('Index files with very limited access lists:', ['Public', 'Private', 'Document', 'Symbol'], 1, 'قوائم وصول محدودة جدًا = ملفات فهرس خاصة Private.')
+        ]},
+        { title: 'Q2: True or False', marks: 20, questions: [
+          tf('Menu is a list of options offered to a user.', true, 'القائمة قائمة خيارات معروضة على المستخدم، تعريف حرفي.'),
+          tf('Copying a complete disk file is information retrieval.', false, 'الاسترجاع انتقائي selectivity، ونسخ ملف كامل ليس استرجاعًا.'),
+          tf('First step in integrated ISRS is to normalize incoming items to standard format.', true, 'أول خطوة: توحيد العناصر الواردة لصيغة قياسية.'),
+          tf('Ambiguity is an advantage of natural language.', false, 'الغموض عيب اللغة الطبيعية لا ميزتها.'),
+          tf('Zoning parses item into logical subdivisions (title/author/abstract).', true, 'Zoning يقسم العنصر لأقسام منطقية: عنوان ومؤلف ومستخلص.'),
+          tf('Letters and numbers are special processing symbols.', false, 'الحروف والأرقام رموز كلمات word symbols، لا رموز معالجة خاصة.'),
+          tf('Profiles contain fewer terms than ad hoc queries.', false, 'العكس: البروفايل مصطلحاته أكثر من الاستعلام اللحظي.'),
+          tf('Zipf\'s law: Frequency × Rank = constant.', true, 'قانون Zipf: التكرار × الرتبة = ثابت.'),
+          tf('C++ and BASIC are examples of natural language.', false, 'دي لغات اصطناعية/برمجة، لا لغة طبيعية.'),
+          tf('Document database search is the retrospective search source.', true, 'بحث قاعدة الوثائق هو مصدر البحث الرجعي retrospective.')
+        ]},
+        { title: 'Q3: Matching', marks: 20, questions: [
+          match('1. Precision', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 2, 'الدقة: نسبة المسترجع ذي الصلة من كل المسترجع.', 2),
+          match('2. Recall', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 7, 'الاستدعاء: القدرة على استرجاع كل ذي الصلة.', 2),
+          match('3. Stemming', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 1, 'Stemming: حذف نهايات الكلمات للوصول للجذر.', 2),
+          match('4. Zoning', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 5, 'Zoning: أقسام منطقية داخل العنصر.', 2),
+          match('5. ASK', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 0, 'ASK: فجوة أو انقطاع في معرفة المستخدم.', 2),
+          match('6. Meme', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 6, 'Meme: وحدة الانتقال الثقافي عند Dawkins.', 2),
+          match('7. Interface', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 3, 'الواجهة تقع بين كيانين.', 2),
+          match('8. Overhead', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 4, 'Overhead: وقت إيجاد المعلومة دون قراءتها.', 2),
+          match('9. Token identification', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 8, 'تقسيم الرموز إلى كلمات وبين كلمات ورموز خاصة.', 2),
+          match('10. Standardization', ['A. gap/discontinuity in user\'s knowledge', 'B. removing word endings', 'C. % of retrieved items that are relevant', 'D. lies between two entities', 'E. time to find information excluding reading', 'F. logical subdivisions of item', 'G. unit of cultural transmission (Dawkins)', 'H. ability to retrieve all relevant items', 'I. dividing symbols into word/inter-word/special', 'J. converting formats to system-compatible standard format'], 9, 'التوحيد: تحويل الصيغ لصيغة قياسية متوافقة مع النظام.', 2)
+        ]},
+        { title: 'Q4: Complete using words in brackets', marks: 20, intro: 'Bank: Search capabilities, Overhead, item, visualization, Academia, Precision and Recall, an encyclopedia, EHR, Ambiguity, Profiles', questions: [
+          term('…… allow mapping between user\'s need and items answering it.', 'Search capabilities', ['Search capabilities'], 'قدرات البحث تربط حاجة المستخدم بالعناصر المجيبة.'),
+          term('…… is time to find needed information, excluding reading relevant data.', 'Overhead', ['Overhead'], 'وقت الإيجاد دون القراءة = Overhead.'),
+          term('“……” is smallest complete unit processed/manipulated by system.', 'item', ['item', 'an item'], 'أصغر وحدة كاملة = item.'),
+          term('Goal of …… techniques is to show semantic relationships between items.', 'visualization', ['visualization', 'visualisation'], 'تقنيات التصور تُظهر العلاقات الدلالية بين العناصر.'),
+          term('…… does not worry about response time or resources for thousands of users.', 'Academia', ['Academia'], 'الأكاديميا لا تقلق على زمن الاستجابة أو الموارد لآلاف المستخدمين.'),
+          term('…… are two major measures associated with information systems.', 'Precision and Recall', ['Precision and Recall', 'Recall and Precision'], 'المقياسان الكبيران: الدقة والاستدعاء.'),
+          term('Example of local system on single computer is ……', 'an encyclopedia', ['an encyclopedia', 'encyclopedia'], 'مثال النظام المحلي على جهاز واحد: موسوعة.'),
+          term('Access to knowledge resources is a functional component of ……', 'EHR', ['EHR', 'Electronic Health Record'], 'الوصول لمصادر المعرفة مكوّن وظيفي في EHR.'),
+          term('…… refers to lack of uniqueness of meaning.', 'Ambiguity', ['Ambiguity'], 'غياب وحدة المعنى = الغموض.'),
+          term('Mail = search process + statements of interest (……) + mail files.', 'Profiles', ['Profiles', 'Profile'], 'البريد = عملية بحث + عبارات اهتمام (بروفايلات) + ملفات بريد.')
+        ]},
+        { title: 'Q5: Problem + Define', marks: 10, intro: 'Assume 80 relevant items in database, precision 0.60, recall 0.50.', questions: [
+          num('(a) Relevant items in hit file = ?', 40, 0.5, 2, 'الخطوات: ابدأ بالاستدعاء. Relevant retrieved = Recall × Total relevant = 0.50 × 80 = 40 عنصرًا ذا صلة في ملف النتائج.'),
+          num('(b) Total items user reviews = ?', 67, 1, 2, 'الخطوات: Total retrieved = Relevant retrieved ÷ Precision = 40 ÷ 0.60 = 66.7 ≈ 67 عنصرًا يراجعها المستخدم، منها 27 غير ذات صلة هي الجهد الضائع. تحقق: 40/67 ≈ 0.60 و40/80 = 0.50.'),
+          self('Define: Information', 'Processed data with meaning; organized symbols understood by users.', 2, 'المعلومات: بيانات معالجة ذات معنى، رموز منظمة يفهمها المستخدمون.'),
+          self('Define: Overhead', 'Time/effort to find needed information excluding reading relevant data (% = 100 − precision%).', 2, 'Overhead: وقت وجهد إيجاد المعلومة دون قراءتها، ونسبته 100 ناقص الدقة.'),
+          self('Define: Interface', 'Lies between two entities, may be part of either or both; hardware + software enabling the user to use the system.', 2, 'الواجهة بين كيانين وقد تكون جزءًا من أيهما، عتاد وبرمجيات تمكّن المستخدم من استعمال النظام.')
+        ]}
+      ]
+    },
+    {
+      id: 'biostatistics-expected',
+      title: 'الامتحان المتوقع — الإحصاء الحيوي',
+      subject: 'الإحصاء الحيوي',
+      type: 'امتحان متوقع',
+      year: 'متوقع 2027',
+      total: 80, grandTotal: 80, minutes: 120,
+      note: 'بنفس أسلوب ودرجات 2023–2025: مسألة بيانات 20 + صح/غلط 20 + اختياري 30 + مسألة مستشفى ومنحنى طبيعي 10. اكتب الأرقام فقط في المسائل، ويُقبل التقريب المعقول.',
+      tip: 'اكتب القانون قبل التعويض، وانتبه لعدد أيام الشهر والسنة الكبيسة، وفخاخ only وAll وEXCEPT وNOT. في المنحنى: ±1σ تساوي 68٪ و±2σ تساوي 95٪.',
+      sections: [
+        { title: 'I: Data problem', marks: 20, intro: 'Given data: 14, 9, 12, 14, 10, 16, 9 — Calculate mean, mode, median, range, variance, SD.', questions: [
+          num('Mean = ?', 12, 0.05, 4, 'الخطوات: رتّب 9, 9, 10, 12, 14, 14, 16 (n=7)، المجموع Σx = 84، المتوسط = 84/7 = 12.'),
+          term('Mode = ? (write both values)', '9 and 14 (bimodal)', ['9 and 14', '9, 14', '14 and 9', '9 & 14'], 'المنوال قيمتان: 9 و14، كل واحدة تكررت مرتين، فالتوزيع bimodal. ودي نقطة بيحبها واضع الامتحان.', 3),
+          num('Median = ?', 12, 0.05, 3, 'بعد الترتيب الوسيط هو القيمة الرابعة = 12. المتوسط يساوي الوسيط رغم ثنائية المنوال.'),
+          num('Range = ?', 7, 0.05, 2, 'المدى = أكبر قيمة − أصغر قيمة = 16 − 9 = 7.'),
+          num('Variance = ?', 7.67, 0.1, 4, 'الخطوات: الانحرافات عن 12 هي 2, −3, 0, 2, −2, 4, −3، مربعاتها 4, 9, 0, 4, 4, 16, 9 ومجموعها 46. تباين العينة = 46/(7−1) ≈ 7.67.'),
+          num('SD = ?', 2.77, 0.05, 4, 'الانحراف المعياري = جذر التباين = √7.67 ≈ 2.77.')
+        ]},
+        { title: 'II: True or False', marks: 20, questions: [
+          tf('Crude birth rate is the best rate for measuring fertility.', false, 'معدل الخصوبة العام GFR أفضل من معدل المواليد الخام لقياس الخصوبة.'),
+          tf('Base of population pyramid in Egypt is wide.', true, 'قاعدة الهرم السكاني في مصر عريضة لكثرة صغار السن.'),
+          tf('Convenience sample is a probability sample.', false, 'العينة الميسرة غير احتمالية non-probability.'),
+          tf('Prevalence rate is used for chronic diseases.', true, 'الانتشار يقيس الحالات الموجودة فيناسب الأمراض المزمنة، والحدوث للحالات الجديدة.'),
+          tf('Standard deviation is a measure of central tendency.', false, 'الانحراف المعياري مقياس تشتت لا نزعة مركزية.'),
+          tf('A parameter is computed from sample data.', false, 'الباراميتر من المجتمع كله، والإحصاءة statistic من العينة.'),
+          tf('Bar chart bars are separated by gaps, histogram bars are not.', true, 'أعمدة الرسم الشريطي منفصلة بفجوات، وأعمدة المدرج التكراري متلاصقة.'),
+          tf('About 68% of normal data lie within μ ± 2σ.', false, '68٪ داخل ±1σ، وداخل ±2σ حوالي 95٪.'),
+          tf('Secondary data may not meet the specific needs of the researcher.', true, 'البيانات الثانوية جُمعت لغرض آخر فقد لا تناسب حاجة الباحث الخاصة.'),
+          tf('Bed turnover = discharges ÷ beds, without ×100.', true, 'دوران السرير = حالات الخروج ÷ عدد الأسرة، بلا ضرب في 100.')
+        ]},
+        { title: 'III: MCQ — single best answer', marks: 30, questions: [
+          mcq('Difference between largest and smallest values:', ['Average', 'Range', 'Midrange', 'Mode'], 1, 'أكبر ناقص أصغر = المدى Range.'),
+          mcq('Qualitative nominal variable:', ['Educational level', 'Blood group', 'Disease stage', 'Weight'], 1, 'فصيلة الدم اسمية، والتعليم ومرحلة المرض ترتيبي، والوزن كمي.'),
+          mcq('In skewed data, best dispersion measure:', ['Range', 'SD', 'IQR', 'Variance'], 2, 'IQR ثابت ضد القيم المتطرفة في البيانات الملتوية.'),
+          mcq('Non-homogeneous community sample:', ['Simple', 'Cluster', 'Stratified', 'Quota'], 2, 'المجتمع غير المتجانس يُقسّم طبقات متجانسة ثم اختيار عشوائي من كل طبقة.'),
+          mcq('Incidence rate measures:', ['New cases', 'New & old', 'Cancer', 'Epidemic cases'], 0, 'الحدوث للحالات الجديدة فقط، والجديد والقديم معًا انتشار.'),
+          mcq('Normal curve % within μ ± 2σ:', ['68%', '75%', '90%', '95%'], 3, '±1σ تساوي 68٪ و±2σ تساوي 95٪.'),
+          mcq('Middle value of ordered array:', ['Mode', 'Mean', 'Median', 'Midpoint'], 2, 'القيمة الوسطى بعد الترتيب هي الوسيط، وشرط الترتيب هو الفخ.'),
+          mcq('Mean 20, SD 5: CV =', ['4%', '25%', '40%', '400%'], 1, 'CV = SD/Mean × 100 = 5/20 × 100 = 25٪.'),
+          mcq('Sigma squared (σ²) represents:', ['Sample variance', 'Population SD', 'Population variance', 'Sample SD'], 2, 'σ انحراف المجتمع ومربعها تباين المجتمع.'),
+          mcq('Relation between weight and height graph:', ['Bar', 'Pie', 'Scatter', 'Pictogram'], 2, 'علاقة متغيرين كميين تُرسم بنقاط الانتشار Scatter.'),
+          mcq('General fertility rate is …… crude birth rate:', ['equal', 'double', 'less', '4–5 times'], 3, 'مقام GFR أصغر (نساء سن الإنجاب) فمعدله أكبر 4–5 مرات.'),
+          mcq('All nominal EXCEPT:', ['Sex', 'Marital status', 'Blood group', 'Haemoglobin level'], 3, 'EXCEPT يعني الدخيل: الهيموجلوبين قياس رقمي كمي.'),
+          mcq('Skewed: median 60, mode 65. Possible mean:', ['55', '62', '68', '70'], 0, 'المنوال أكبر من الوسيط يعني التواءً سالبًا، فالمتوسط أصغر من الوسيط.'),
+          mcq('Census is collected every:', ['5', '10', '20', '50 years'], 1, 'التعداد كل 10 سنوات وبينها تقديرات.'),
+          mcq('Wages SD 3; after +5 to each wage, new SD:', ['8', '3', '15', '0'], 1, 'إضافة ثابت تزحزح المتوسط فقط ولا تغيّر الانحراف المعياري.')
+        ]},
+        { title: 'IV: Hospital & Normal problems', marks: 10, intro: 'A) In June (30 days) a hospital has 60 beds, bed-days used = 1620, discharges = 270. B) SBP normal, mean 120, SD 10, sample 1000.', questions: [
+          num('A) Bed occupancy % = ?', 90, 0.5, 1.5, 'الخطوات: أيام الأسرة المتاحة = 60×30 = 1800، الإشغال = 1620/1800×100 = 90٪.', '%'),
+          num('A) ALOS (days) = ?', 6, 0.05, 1, 'متوسط مدة الإقامة = أيام الاستخدام ÷ حالات الخروج = 1620/270 = 6 أيام.', 'days'),
+          num('A) Bed turnover = ?', 4.5, 0.05, 1, 'دوران السرير = حالات الخروج ÷ الأسرة = 270/60 = 4.5 مريض لكل سرير.'),
+          num('A) Turnover interval (days) = ?', 0.67, 0.05, 1.5, 'فترة خلو السرير = (1800−1620)/270 = 180/270 ≈ 0.67 يوم، متوسط زمن بقاء السرير فارغًا بين مريضين.', 'days'),
+          num('B) How many below 100?', 23, 3, 2.5, 'الخطوات: z = (100−120)/10 = −2، النسبة تحتها ≈ 2.28٪، العدد ≈ 23 من 1000 (وبقاعدة 95٪ حوالي 25، ويُقبل التقريب).'),
+          num('B) How many above 130?', 159, 4, 2.5, 'الخطوات: z = (130−120)/10 = +1، النسبة فوقها ≈ 15.87٪، العدد ≈ 159 من 1000 (وبقاعدة 68٪ حوالي 160).')
+        ]}
+      ]
+    },
+    {
+      id: 'statistical-methods-expected',
+      title: 'الامتحان المتوقع — طرق الإحصاء',
+      subject: 'طرق الإحصاء',
+      type: 'امتحان متوقع',
+      year: 'متوقع 2027',
+      total: 112, grandTotal: 120, minutes: 180,
+      note: 'امتحان متوقع كامل 120 درجة على قالب 2025، ستة أقسام × 20، يُحل في 3 ساعات. الدرجة الآلية 112، وتفسير فترة الثقة (8 درجات) تصحيح ذاتي بالإجابة النموذجية.',
+      tip: 'اكتب القانون قبل التعويض في كل مسألة، وحدد نوع المتغير والتوزيع وعدد المجموعات والازدواج قبل اختيار أي اختبار. أغلب درجات المادة تضيع في فخ كلمة واحدة: not، أو mean بدل median، أو 99.7 مع ±2، أو SD بدل SEM.',
+      sections: [
+        { title: 'I: Fill with suitable word', marks: 20, questions: [
+          term('………… measures the location of values.', 'Central tendency', ['Central tendency', 'Measures of central tendency'], 'مقاييس النزعة المركزية تقيس موقع القيم.'),
+          term('…………, which is the 50th percentile.', 'Median (Q2/P50)', ['Median'], 'الوسيط هو المئوي الخمسون والربيع الثاني.'),
+          term('………… are points that divide measurements into 100 equal parts.', 'Percentiles', ['Percentiles', 'Percentile'], 'المئويات تقسم القياسات لمئة جزء متساوٍ.'),
+          term('The probability of making a type I error is denoted by …………', 'Alpha (α)', ['Alpha', 'α', 'alpha symbol'], 'احتمال خطأ النوع الأول هو ألفا، وهو نفسه مستوى المعنوية.'),
+          term('………… separates critical and non-critical regions.', 'Critical value', ['Critical value'], 'القيمة الحرجة تفصل منطقة الرفض عن عدم الرفض.'),
+          term('………… is the upper quartile.', 'Q3 (P75)', ['Q3', 'Third quartile', 'Upper quartile'], 'الربيع الأعلى هو Q3 والمئوي 75.'),
+          term('Mean ± 2SD includes ………… of normally distributed data.', '95%', ['95%', '95', 'About 95%'], 'المتوسط ± انحرافين يشمل حوالي 95٪، و99.7٪ مع ثلاثة انحرافات.'),
+          term('Correlation between two quantitative skewed variables: use …………', 'Spearman correlation', ['Spearman', 'Spearman correlation', 'Spearman rank correlation'], 'متغيران كميان ملتويان = سبيرمان، وبيرسون للطبيعي.'),
+          term('Comparing two groups regarding a qualitative variable: use ………… test.', 'Chi-square', ['Chi-square', 'Chi square', 'Chi-square test', 'χ²', 'χ2'], 'مقارنة مجموعتين في متغير وصفي = كاي تربيع.'),
+          term('………… divide a rank-ordered data set into four equal parts.', 'Quartiles', ['Quartiles', 'Quartile'], 'الربيعات تقسم البيانات المرتبة أربعة أجزاء متساوية.')
+        ]},
+        { title: 'II: Select the correct answer', marks: 20, questions: [
+          mcq('Eye color is:', ['nominal', 'ordinal', 'interval', 'ratio'], 0, 'لون العين فئات بلا ترتيب = اسمي.'),
+          mcq('Age of 40 patients, test normality:', ['Kolmogorov–Smirnov', 'Shapiro–Wilk', 'Mann–Whitney', 'ANOVA'], 1, 'قاعدة المقرر: n≤50 نستخدم Shapiro–Wilk، وn>50 نستخدم KS. هنا 40.'),
+          mcq('Quality of chest X-rays (poor/fair/good/excellent):', ['nominal', 'ordinal', 'discrete', 'continuous'], 1, 'درجات مرتبة بلا مسافات متساوية = ترتيبي.'),
+          mcq('Normality test p = 0.03 → data is:', ['normal', 'skewed/non-normal', 'symmetric', 'cannot tell'], 1, 'p أصغر من 0.05 يعني نرفض الطبيعية، البيانات ملتوية.'),
+          mcq('Dataset 0,1,2,3,4,5,6,7 — IQR is:', ['2', '4', '6', '8'], 1, 'بطريقة المقرر Q1=2 وQ3=6، فالمدى الربيعي IQR = 6−2 = 4.'),
+          mcq('To describe sex in a group of patients use:', ['mean±SD', 'median & IQR', 'proportion', 'range'], 2, 'المتغير الوصفي يوصف بالنسبة أو التكرار، لا بالمتوسط.'),
+          mcq('Three independent groups, quantitative normal:', ['paired t', 'independent t', 'ANOVA', 'chi-square'], 2, 'ثلاث مجموعات مستقلة ومتغير كمي طبيعي = ANOVA.'),
+          mcq('Which is a measure of dispersion?', ['mean', 'mode', 'standard deviation', 'median'], 2, 'الانحراف المعياري تشتت، والباقي نزعة مركزية.'),
+          mcq('Point estimate 10, margin of error 3 → CI:', ['3–13', '7–13', '7–16', '4–13'], 1, 'فترة الثقة = التقدير ± هامش الخطأ = 10±3 أي 7–13.'),
+          mcq('Power of a test is:', ['alpha', 'beta', '1−alpha', '1−beta'], 3, 'قوة الاختبار = 1−β، احتمال اكتشاف فرق حقيقي.')
+        ]},
+        { title: 'III: True or false', marks: 20, questions: [
+          tf('Skewed data is not normally distributed data.', true, 'البيانات الملتوية ليست طبيعية التوزيع.'),
+          tf('Proportion and ratios are used for qualitative variables.', true, 'النسب والمعدلات للمتغيرات الوصفية.'),
+          tf('Quantitative variables may be continuous or discrete.', true, 'الكمي إما متصل أو منفصل.'),
+          tf('A number describing a population is called a statistic.', false, 'وصف المجتمع باراميتر parameter، والإحصاءة من العينة.'),
+          tf('Median is not sensitive to extreme values.', true, 'الوسيط ثابت ضد القيم المتطرفة، عكس المتوسط.'),
+          tf('Pearson correlation is used when data was not normally distributed.', false, 'بيرسون يحتاج توزيعًا طبيعيًا، والملتوي له سبيرمان.'),
+          tf('Descriptive value for a population is called a parameter.', true, 'القيمة الوصفية للمجتمع كله اسمها باراميتر.'),
+          tf('Tables are used when details of data are needed.', true, 'الجداول لعرض التفاصيل، والرسوم للصورة العامة.'),
+          tf('Mann–Whitney compares two independent groups with skewed data.', true, 'مان-ويتني لمجموعتين مستقلتين وبيانات ملتوية.'),
+          tf('The interval (μ ± 2σ) contains 99.7% of observations.', false, '±2σ تحتوي 95٪، و99.7٪ مع ±3σ.')
+        ]},
+        { title: 'IV: Match', marks: 20, questions: [
+          match('1. Age', ['(a) no-difference hypothesis', '(b) mean≠median≠mode', '(c) beta', '(d) between 45–55 years', '(e) quantitative continuous'], 4, 'العمر متغير كمي متصل.', 4),
+          match('2. Mean age ± SD = 50 ± 5, normal; nearly 68 of 100 patients', ['(a) no-difference hypothesis', '(b) mean≠median≠mode', '(c) beta', '(d) between 45–55 years', '(e) quantitative continuous'], 3, '68٪ داخل المتوسط ± انحراف واحد: 50±5 أي بين 45 و55 سنة.', 4),
+          match('3. Type II error probability denoted by', ['(a) no-difference hypothesis', '(b) mean≠median≠mode', '(c) beta', '(d) between 45–55 years', '(e) quantitative continuous'], 2, 'احتمال خطأ النوع الثاني يرمز له ببيتا β.', 4),
+          match('4. In skewed distribution', ['(a) no-difference hypothesis', '(b) mean≠median≠mode', '(c) beta', '(d) between 45–55 years', '(e) quantitative continuous'], 1, 'في الالتواء المتوسط والوسيط والمنوال غير متساوين.', 4),
+          match('5. Null hypothesis', ['(a) no-difference hypothesis', '(b) mean≠median≠mode', '(c) beta', '(d) between 45–55 years', '(e) quantitative continuous'], 0, 'فرض العدم هو فرض عدم وجود فرق.', 4)
+        ]},
+        { title: 'V: Calculate', marks: 20, intro: 'For values 4, 6, 6, 8, 11: calculate mean, median, mode, range, and state the distribution type (skew direction).', questions: [
+          num('Mean = ?', 7, 0.05, 4, 'المتوسط = (4+6+6+8+11)/5 = 35/5 = 7.'),
+          num('Median = ?', 6, 0.05, 4, 'بعد الترتيب 4, 6, 6, 8, 11 القيمة الوسطى = 6.'),
+          num('Mode = ?', 6, 0.05, 3, 'المنوال أكثر قيمة تكرارًا = 6، ظهرت مرتين.'),
+          num('Range = ?', 7, 0.05, 3, 'المدى = أكبر قيمة − أصغر قيمة = 11−4 = 7.'),
+          term('Distribution type (skew direction) = ?', 'Right (positive) skew', ['Right skew', 'Positive skew', 'Right', 'Positive', 'Right-skewed', 'Positively skewed'], 'المتوسط 7 أكبر من الوسيط 6، فالذيل يمين والالتواء موجب، والقيمة 11 هي الشاذة الساحبة.', 6)
+        ]},
+        { title: 'VI: Confidence interval', marks: 20, intro: 'In 100 participants, mean height 160 cm, SD 10 cm. Construct the 95% confidence interval (critical value 1.96) and interpret it in one sentence.', questions: [
+          num('Lower limit of 95% CI (cm) = ?', 158.04, 0.05, 6, 'الخطوات: SEM = SD/√n = 10/√100 = 1، هامش الخطأ = 1.96×1 = 1.96، الحد الأدنى = 160−1.96 = 158.04 سم. انتبه: SEM لا SD.', 'cm'),
+          num('Upper limit of 95% CI (cm) = ?', 161.96, 0.05, 6, 'الحد الأعلى = 160+1.96 = 161.96 سم، فالفترة (158.04, 161.96) سم.', 'cm'),
+          self('Interpret the interval in one sentence.', 'We are 95% confident that the population mean height lies between 158.04 and 161.96 cm.', 8, 'التفسير: نحن واثقون بنسبة 95٪ أن متوسط طول المجتمع يقع بين 158.04 و161.96 سم. لاحظ أنه كلام عن متوسط المجتمع لا عن أطوال الأفراد.')
+        ]}
+      ]
+    },
+    {
+      id: 'english-expected',
+      title: 'الامتحان المتوقع — الإنجليزي',
+      subject: 'الإنجليزي',
+      type: 'امتحان متوقع',
+      year: 'متوقع 2027',
+      total: 42, grandTotal: 80, minutes: 120,
+      note: 'تنبيه مهم: مصدر هذا التحليل امتحانات شعبة الأشعة بأسيوط وموضوعات فصول ترم تاني (9–16)، وليس ترم أول مؤكدًا، بانتظار كتاب المادة. الشكل: قطعة 30 + اختيار 30 + ترجمة 20. الدرجة الآلية 42 (الاختيار وسؤالا القطعة)، وأسئلة القطعة الحرة والترجمة (38 درجة) تصحيح ذاتي بالإجابة النموذجية.',
+      tip: 'في الشرطية حدد النوع من الطرف المعطى will / would / would have، وUnless منفية أصلًا فلا نفي بعدها. المبني للمجهول be + p.p حسب كلمة الزمن، وthan للمقارنة وthe most للتفضيل، واحفظ rich in وowing to.',
+      sections: [
+        { title: 'Q1: Reading passage', marks: 30, intro: 'Read the following text, then answer the questions below:\n\nAn ecosystem is a community of living things and the non-living factors around them, such as water, sunlight, temperature and soil. Ecosystems can be very small, like a puddle, or huge, like the Amazon rainforest. Unfortunately, many ecosystems have been disrupted or even destroyed by natural disasters and human activities such as deforestation and pollution. When trees are cut down, the land becomes drier and less rain falls. Protecting ecosystems is therefore necessary for the survival of humans and animals alike.', questions: [
+          self('1. What is an ecosystem?', 'A community of living things and the non-living factors around them.', 6, 'تعريف مباشر من أول جملة: كائنات حية + عوامل غير حية حولها. قارن إجابتك بالنموذج وقيّم نفسك.'),
+          self('2. Give two examples of ecosystems mentioned in the passage.', 'A puddle and the Amazon rainforest.', 6, 'مثال صغير ومثال ضخم كما في النص: بركة ماء وغابات الأمازون المطيرة.'),
+          self('3. How do human activities harm ecosystems?', 'Deforestation and pollution disrupt or destroy them; cutting trees makes the land drier and reduces rain.', 6, 'اذكر نشاطين ونتيجة واحدة: إزالة الغابات والتلوث يدمران النظم، وقطع الأشجار يجفف الأرض ويقلل المطر.'),
+          mcq('4. The underlined word “disrupted” most nearly means:', ['improved', 'disturbed', 'protected', 'measured'], 1, 'disrupted يعني اضطرب وتدمر توازنه، أقربها disturbed.', 6),
+          mcq('5. The word “them” in the first sentence refers to:', ['factors', 'living things', 'disasters', 'trees'], 1, 'العوامل غير الحية تحيط بالكائنات الحية، فضمير them يعود على living things.', 6)
+        ]},
+        { title: 'Q2: Choose the best answer', marks: 30, questions: [
+          mcq('1. If it rains tomorrow, we …… at home.', ['stay', 'will stay', 'would stay', 'stayed'], 1, 'Type 1: If + present simple، والنتيجة will + infinitive.'),
+          mcq('2. If I …… rich, I would travel around the world.', ['am', 'was', 'were', 'will be'], 2, 'Type 2 تخيلي: مع be دائمًا were مهما كان الفاعل، والنتيجة would.'),
+          mcq('3. If she had studied harder, she …… the exam.', ['will pass', 'would pass', 'would have passed', 'passes'], 2, 'Type 3: had + p.p في الشرط، وwould have + p.p في النتيجة.'),
+          mcq('4. Unless you hurry, you …… the bus.', ['will miss', 'won\'t miss', 'miss', 'would miss'], 0, 'Unless معناها إن لم، منفية أصلًا، فالنتيجة will miss بلا نفي إضافي.'),
+          mcq('5. The new hospital …… next year.', ['builds', 'will be built', 'built', 'is build'], 1, 'next year مستقبل، والمستشفى يُبنى لا يبني، فمبني للمجهول will be built.'),
+          mcq('6. This book was …… by a famous writer.', ['write', 'wrote', 'written', 'writing'], 2, 'was + past participle: write–wrote–written.'),
+          mcq('7. English …… in many countries.', ['speaks', 'is spoken', 'spoke', 'speak'], 1, 'مبني للمجهول في المضارع لعادة عامة: is spoken.'),
+          mcq('8. Cairo is …… than Aswan.', ['big', 'bigger', 'biggest', 'more big'], 1, 'than تعني مقارنة، وصفة قصيرة بمضاعفة الحرف الأخير: bigger.'),
+          mcq('9. He is the …… student in the class.', ['clever', 'cleverer', 'most clever', 'more clever'], 2, 'the + تفضيل على الكل داخل الفصل: the most clever.'),
+          mcq('10. Health is …… than money.', ['important', 'more important', 'most important', 'importanter'], 1, 'than مع صفة طويلة: more important.'),
+          mcq('11. “I was tired, but I finished my work.” This sentence is:', ['Simple', 'Compound', 'Complex'], 1, 'but تربط جملتين مستقلتين، فالجملة مركبة Compound.'),
+          mcq('12. “Because he was ill, he stayed at home.” This sentence is:', ['Simple', 'Compound', 'Complex'], 2, 'Because أداة تبعية، فالجملة معقدة Complex.'),
+          mcq('13. She speaks English …… .', ['fluent', 'fluently', 'fluenter', 'fluency'], 1, 'نحتاج ظرفًا يصف speaks: fluently.'),
+          mcq('14. Oranges are rich …… vitamin C.', ['in', 'on', 'of', 'about'], 0, 'تركيب ثابت تكرر في الامتحانات: rich in.'),
+          mcq('15. We had to cancel the trip owing …… the bad weather.', ['of', 'in', 'to', 'about'], 2, 'owing to معناها بسبب، تركيب ثابت.')
+        ]},
+        { title: 'Q3: Translate into Arabic (self-check)', marks: 20, intro: 'The sun is a star at the centre of our solar system. It is the largest object in the solar system and contains more than 99.8% of its mass. Long ago, people did not know what the sun was, so some of them gave it names of gods. The Greeks called it Helios, and the Romans named it Sol, from which the name “solar system” comes.', questions: [
+          self('Translate the passage above into Arabic.', 'الشمس نجم في مركز مجموعتنا الشمسية، وهي أكبر جسم فيها وتحتوي على أكثر من 99.8٪ من كتلتها. قديمًا لم يعرف الناس ما الشمس، فأطلق بعضهم عليها أسماء آلهة؛ سماها اليونانيون هيليوس والرومان سول، ومنه جاء اسم «المجموعة الشمسية».', 20, 'ترجم المعنى جملة جملة ولا تترك كلمة مفتاحية: mass كتلة، centre مركز، solar شمسي. قارن ترجمتك بالنموذج وقيّم نفسك من 20.', 'rtl')
+        ]}
+      ]
+    }
 
+  ];
 
   /* ---------- state ---------- */
   var currentExam = null;
@@ -3592,6 +3875,31 @@
   }
   function questionCount(exam) {
     return exam.sections.reduce(function (n, s) { return n + s.questions.length; }, 0);
+  }
+  function selfQuestions(exam) {
+    var out = [];
+    exam.sections.forEach(function (sec) { sec.questions.forEach(function (q) { if (q.type === 'self') out.push(q); }); });
+    return out;
+  }
+  function selfMarks(exam) {
+    return selfQuestions(exam).reduce(function (n, q) { return n + q.marks; }, 0);
+  }
+  function marksLabel(m) { return m === 2 ? 'درجتان' : m + ' درجة'; }
+  function parseNumber(v) {
+    if (v === null || v === undefined) return NaN;
+    var t = String(v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); })
+      .replace(/٫/g, '.').replace(/٪|%/g, ' ').trim();
+    var m = t.match(/-?\d[\d,]*(?:\.\d+)?/);
+    if (!m) return NaN;
+    var tok = m[0];
+    if (tok.indexOf(',') > -1 && tok.indexOf('.') === -1) {
+      var parts = tok.split(',');
+      // 7,67 = decimal comma; 1,620 = thousands separator
+      tok = (parts.length === 2 && parts[1].length !== 3) ? parts.join('.') : parts.join('');
+    } else {
+      tok = tok.replace(/,/g, '');
+    }
+    return parseFloat(tok);
   }
   function normalizeText(s) {
     return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]/g, '');
@@ -3674,7 +3982,7 @@
         '<h3 class="text-lg font-black text-slate-800 dark:text-white leading-snug">' + esc(e.title) + '</h3>' +
         '<p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">' + esc(e.note) + '</p>' +
         '<div class="grid grid-cols-3 gap-2 text-center">' +
-          statBox(questionCount(e), 'سؤال') + statBox(e.total, 'درجة') + statBox(e.minutes + ' د', 'الوقت') +
+          statBox(questionCount(e), 'سؤال') + statBox(e.total, selfMarks(e) ? 'درجة آلية من ' + (e.grandTotal || e.total) : 'درجة') + statBox(e.minutes + ' د', 'الوقت') +
         '</div>' +
         (best ? '<p class="text-xs font-black text-emerald-600 dark:text-emerald-400"><i class="fa-solid fa-trophy ml-1"></i>أفضل درجة لك على هذا الجهاز: ' + best.score + '/' + e.total + ' (' + best.pct + '٪)</p>' : '') +
         '<div class="mt-auto flex gap-2">' +
@@ -3711,7 +4019,9 @@
     var html = '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 mb-4">' +
       '<h3 class="text-xl font-black text-slate-800 dark:text-white">' + esc(exam.title) + '</h3>' +
       '<p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">' + esc(exam.note) + '</p>' +
-      '<p class="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">اختر إجاباتك، واكتب الاسم الكامل في قسم المصطلحات. لا تُعرض الإجابات الصحيحة قبل التسليم. أفضل درجتك تُحفظ على جهازك فقط.</p></div>';
+      '<p class="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">اختر إجاباتك واكتب في خانات الكتابة والأرقام. لا تُعرض الإجابات الصحيحة قبل التسليم. أفضل درجتك تُحفظ على جهازك فقط.</p>' +
+      (selfMarks(exam) ? '<p class="text-xs font-black text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-xl px-3 py-2 mt-2">الدرجة الآلية من ' + exam.total + '، وفيه ' + selfQuestions(exam).length + ' بند تصحيح ذاتي (' + selfMarks(exam) + ' درجة من أصل ' + (exam.grandTotal || exam.total) + ') تظهر إجابته النموذجية بعد التسليم لتقيّم نفسك، ولا يدخل في الدرجة الآلية.</p>' : '') +
+      '</div>';
 
     html += '<div class="sticky top-[4.5rem] z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md p-3 mb-5">' +
       '<div class="flex flex-wrap items-center gap-2 sm:gap-3">' +
@@ -3730,13 +4040,14 @@
     exam.sections.forEach(function (section, si) {
       html += '<section id="exam-section-' + si + '" class="mb-7 scroll-mt-40">' +
         '<h4 class="text-base sm:text-lg font-black text-white bg-gradient-to-l from-teal-700 to-emerald-600 rounded-2xl px-4 py-3 mb-3 flex items-center justify-between"><span dir="ltr" class="text-left">' + esc(section.title) + '</span><span class="text-xs bg-white/20 px-2.5 py-1 rounded-full">' + section.marks + ' درجة</span></h4>' +
+        (section.intro ? '<div class="bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 rounded-2xl p-4 mb-3 text-sm sm:text-base font-bold text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line" dir="ltr" style="text-align:left">' + esc(section.intro) + '</div>' : '') +
         '<div class="space-y-3">';
       section.questions.forEach(function (q, qi) {
         var key = si + '-' + qi;
         html += '<article id="q-' + key + '" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 scroll-mt-44">' +
           '<div class="flex items-start justify-between gap-3">' +
             '<p class="font-bold text-slate-800 dark:text-slate-100 leading-relaxed" dir="ltr" style="text-align:left"><span class="text-teal-600 dark:text-teal-400 font-black">' + (qi + 1) + '.</span> ' + esc(q.prompt) + '</p>' +
-            '<span class="shrink-0 text-[11px] font-black px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">' + q.marks + (q.marks === 2 ? ' درجتان' : ' درجات') + '</span>' +
+            '<span class="shrink-0 text-[11px] font-black px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">' + marksLabel(q.marks) + (q.type === 'self' ? ' · تصحيح ذاتي' : '') + '</span>' +
           '</div>';
         if (q.type === 'tf' || q.type === 'mcq') {
           html += '<div class="grid ' + (q.type === 'tf' ? 'grid-cols-2' : 'sm:grid-cols-2') + ' gap-2 mt-3" role="radiogroup" aria-label="Question ' + (qi + 1) + '">';
@@ -3752,9 +4063,15 @@
             '<option value="">— Choose the matching sentence —</option>' +
             q.options.map(function (opt, oi) { return '<option value="' + oi + '">' + esc(opt) + '</option>'; }).join('') +
             '</select>';
+        } else if (q.type === 'self') {
+          html += '<textarea id="text-' + key + '" rows="4" oninput="ZakirExams.typeText(\'' + key + '\', this.value)" ' +
+            'placeholder="' + (q.dir === 'rtl' ? 'اكتب إجابتك هنا…' : 'Write your answer here…') + '" autocomplete="off" spellcheck="false" aria-label="Your answer" ' +
+            'class="mt-3 w-full px-3.5 py-3 rounded-xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-slate-800 font-bold text-sm text-slate-800 dark:text-white focus:outline-none focus:border-amber-500" dir="' + (q.dir || 'ltr') + '" style="text-align:' + (q.dir === 'rtl' ? 'right' : 'left') + '"></textarea>' +
+            '<p class="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1.5">بند تصحيح ذاتي: اكتب إجابتك كاملة، وبعد التسليم هتظهر الإجابة النموذجية تقارن بيها وتقيّم نفسك. لا يدخل في الدرجة الآلية.</p>';
         } else {
           html += '<input type="text" id="text-' + key + '" oninput="ZakirExams.typeText(\'' + key + '\', this.value)" ' +
-            'placeholder="Write the full term…" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Full term for ' + esc(q.prompt) + '" ' +
+            (q.type === 'numeric' ? 'inputmode="decimal" placeholder="اكتب الرقم فقط' + (q.unit ? ' (' + esc(q.unit) + ')' : '') + '…" ' : 'placeholder="Write your answer…" ') +
+            'autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Answer for ' + esc(q.prompt) + '" ' +
             'class="mt-3 w-full px-3.5 py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-sm text-slate-800 dark:text-white focus:outline-none focus:border-teal-500" dir="ltr" style="text-align:left">';
         }
         html += '</article>';
@@ -3845,6 +4162,11 @@
   /* ---------- scoring ---------- */
   function isCorrect(q, given) {
     if (given === null || given === undefined || String(given).trim() === '') return false;
+    if (q.type === 'self') return false;
+    if (q.type === 'numeric') {
+      var n = parseNumber(given);
+      return !isNaN(n) && Math.abs(n - q.answerNum) <= (q.tol || 0);
+    }
     if (q.type === 'text') {
       var g = normalizeText(given);
       return q.accepted.some(function (a) { return normalizeText(a) === g; });
@@ -3853,27 +4175,39 @@
   }
   function givenLabel(q, given) {
     if (given === null || given === undefined || String(given).trim() === '') return '— لم تُجب —';
-    if (q.type === 'text') return String(given);
+    if (q.type === 'text' || q.type === 'numeric' || q.type === 'self') return String(given);
     return q.options[given] || '—';
   }
   function correctLabel(q) {
-    return q.type === 'text' ? q.answerText : q.options[q.answer];
+    if (q.type === 'numeric') return String(q.answerNum) + (q.unit ? ' ' + q.unit : '');
+    if (q.type === 'text' || q.type === 'self') return q.answerText;
+    return q.options[q.answer];
   }
   function scoreExam(exam, ans) {
-    var score = 0, correct = 0, wrong = 0, blank = 0, sectionScores = [], review = [];
+    var score = 0, correct = 0, wrong = 0, blank = 0, selfDone = 0, selfBlank = 0, sectionScores = [], review = [];
     exam.sections.forEach(function (section, si) {
-      var sScore = 0;
+      var sScore = 0, sAuto = 0, sSelf = 0;
       section.questions.forEach(function (q, qi) {
         var given = ans[si + '-' + qi];
         var isBlank = given === null || given === undefined || String(given).trim() === '';
+        if (q.type === 'self') {
+          sSelf += q.marks;
+          if (isBlank) selfBlank++; else selfDone++;
+          review.push({ section: si, index: qi, q: q, given: given, blank: isBlank, ok: false, self: true });
+          return;
+        }
+        sAuto += q.marks;
         var ok = !isBlank && isCorrect(q, given);
         if (isBlank) blank++; else if (ok) correct++; else wrong++;
         if (ok) { score += q.marks; sScore += q.marks; }
         review.push({ section: si, index: qi, q: q, given: given, blank: isBlank, ok: ok });
       });
-      sectionScores.push({ title: section.title, score: sScore, marks: section.marks });
+      sectionScores.push({ title: section.title, score: sScore, marks: sAuto, selfMarks: sSelf });
     });
-    return { score: score, total: exam.total, pct: Math.round(score * 100 / exam.total),
+    return { score: score, total: exam.total, grandTotal: exam.grandTotal || exam.total,
+             selfMarks: selfMarks(exam), selfCount: selfQuestions(exam).length,
+             selfDone: selfDone, selfBlank: selfBlank,
+             pct: Math.round(score * 100 / exam.total),
              correct: correct, wrong: wrong, blank: blank, sectionScores: sectionScores, review: review };
   }
 
@@ -3942,15 +4276,17 @@
       '<p class="text-teal-200 text-sm font-black">نتيجتك في ' + esc(result.exam.title) + '</p>' +
       '<div class="text-6xl sm:text-7xl font-black my-2" dir="ltr">' + result.score + '<span class="text-3xl text-teal-200">/' + result.total + '</span></div>' +
       '<p class="text-xl font-black">' + result.pct + '٪ — ' + gradeMessage(result.pct) + '</p>' +
+      (result.selfMarks ? '<p class="text-sm font-bold text-amber-200 mt-1">دي الدرجة الآلية من ' + result.total + '. فيه كمان ' + result.selfCount + ' بند تصحيح ذاتي (' + result.selfMarks + ' درجة من أصل ' + result.grandTotal + ') قيّم نفسك فيهم من الإجابة النموذجية تحت، ودرجتك الكاملة = الآلية + تقييمك الذاتي.</p>' : '') +
       '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5 text-sm">' +
         result.sectionScores.map(function (s) {
-          return '<div class="bg-white/15 rounded-2xl py-3 px-2"><div class="font-black" dir="ltr">' + esc(s.title.split(':')[0]) + '</div><div class="text-lg font-black">' + s.score + '/' + s.marks + '</div></div>';
+          return '<div class="bg-white/15 rounded-2xl py-3 px-2"><div class="font-black" dir="ltr">' + esc(s.title.split(':')[0]) + '</div><div class="text-lg font-black">' + s.score + '/' + s.marks + '</div>' + (s.selfMarks ? '<div class="text-[11px] font-bold text-amber-200">+ ' + s.selfMarks + ' تصحيح ذاتي</div>' : '') + '</div>';
         }).join('') +
       '</div>' +
       '<div class="flex flex-wrap justify-center gap-2 mt-4 text-xs sm:text-sm font-black">' +
         '<span class="bg-emerald-500/30 border border-emerald-300/40 px-3 py-1.5 rounded-full">صح: ' + result.correct + '</span>' +
         '<span class="bg-rose-500/30 border border-rose-300/40 px-3 py-1.5 rounded-full">غلط: ' + result.wrong + '</span>' +
         '<span class="bg-white/15 border border-white/30 px-3 py-1.5 rounded-full">فاضي: ' + result.blank + '</span>' +
+        (result.selfCount ? '<span class="bg-amber-500/30 border border-amber-300/40 px-3 py-1.5 rounded-full">تصحيح ذاتي: كتبت ' + result.selfDone + ' من ' + result.selfCount + '</span>' : '') +
         '<span class="bg-white/15 border border-white/30 px-3 py-1.5 rounded-full">الوقت: ' + fmtDuration(result.elapsedSec) + '</span>' +
       '</div>' +
       '<div class="flex flex-col sm:flex-row justify-center gap-2 mt-6">' +
@@ -3968,24 +4304,28 @@
         html += '<h5 class="font-black text-teal-700 dark:text-teal-300 mt-5 mb-2" dir="ltr" style="text-align:left">' + esc(result.exam.sections[currentSection].title) + '</h5>';
       }
       var q = item.q;
-      var badge = item.blank
+      var badge = item.self
+        ? '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">تصحيح ذاتي · ' + marksLabel(q.marks) + '</span>'
+        : item.blank
         ? '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200">لم تُجب</span>'
         : item.ok
           ? '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">صح ✓ +' + q.marks + '</span>'
           : '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">غلط ✗ 0</span>';
-      html += '<article class="bg-white dark:bg-slate-900 rounded-2xl border ' + (item.ok ? 'border-emerald-200 dark:border-emerald-900' : 'border-rose-200 dark:border-rose-900') + ' shadow-sm p-4 mb-2.5">' +
+      html += '<article class="bg-white dark:bg-slate-900 rounded-2xl border ' + (item.self ? 'border-amber-200 dark:border-amber-900' : item.ok ? 'border-emerald-200 dark:border-emerald-900' : 'border-rose-200 dark:border-rose-900') + ' shadow-sm p-4 mb-2.5">' +
         '<div class="flex items-start justify-between gap-3">' +
           '<p class="font-bold text-slate-800 dark:text-slate-100 leading-relaxed" dir="ltr" style="text-align:left"><span class="text-teal-600 dark:text-teal-400 font-black">' + (item.index + 1) + '.</span> ' + esc(q.prompt) + '</p>' + badge +
         '</div>' +
         '<div class="mt-2.5 space-y-1 text-sm">' +
-          '<p class="' + (item.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300') + ' font-bold">إجابتك: <span dir="ltr" class="inline-block">' + esc(givenLabel(q, item.given)) + '</span></p>' +
-          (item.ok ? '' : '<p class="text-emerald-700 dark:text-emerald-300 font-bold">الإجابة الصح: <span dir="ltr" class="inline-block">' + esc(correctLabel(q)) + '</span></p>') +
+          '<p class="' + (item.self ? 'text-slate-700 dark:text-slate-200' : item.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300') + ' font-bold">إجابتك: <span dir="' + (q.dir || 'ltr') + '" class="inline-block whitespace-pre-line">' + esc(givenLabel(q, item.given)) + '</span></p>' +
+          (item.self
+            ? '<p class="text-amber-700 dark:text-amber-300 font-bold">الإجابة النموذجية: <span dir="' + (q.dir || 'ltr') + '" class="inline-block whitespace-pre-line">' + esc(correctLabel(q)) + '</span></p>'
+            : item.ok ? '' : '<p class="text-emerald-700 dark:text-emerald-300 font-bold">الإجابة الصح: <span dir="ltr" class="inline-block">' + esc(correctLabel(q)) + '</span></p>') +
           '<p class="text-slate-600 dark:text-slate-300 leading-relaxed"><span class="font-black text-teal-700 dark:text-teal-300">ببساطة:</span> ' + esc(q.exp) + '</p>' +
         '</div></article>';
     });
 
     html += '<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-2xl p-4 mt-5 text-sm text-amber-800 dark:text-amber-200 leading-relaxed">' +
-      '<span class="font-black">قبل ما تحكم في صح/غلط</span> دوّر على only وincrease وsingle وfirst/last وdifferent. وفي الاختياري، All of the above صح بس لما كل اختيار لوحده صح.</div>';
+      '<span class="font-black">نصيحة أخيرة:</span> ' + esc(result.exam.tip || 'دوّر على only وincrease وsingle وfirst/last وdifferent قبل ما تحكم في صح/غلط، وAll of the above صح بس لما كل اختيار لوحده صح.') + '</div>';
 
     wrap.innerHTML = html;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4014,7 +4354,7 @@
   function shareResult() {
     if (!lastResult) return;
     shareText('نتيجتي على منصة ذاكر',
-      'جبت ' + lastResult.score + '/' + lastResult.total + ' (' + lastResult.pct + '٪) في ' + lastResult.exam.title + ' على منصة ذاكر. جرّب تحلّه انت كمان:',
+      'جبت ' + lastResult.score + '/' + lastResult.total + (lastResult.selfMarks ? ' في الجزء الآلي' : '') + ' (' + lastResult.pct + '٪) في ' + lastResult.exam.title + ' على منصة ذاكر. جرّب تحلّه انت كمان:',
       examUrl(lastResult.exam.id));
   }
 
@@ -4043,7 +4383,7 @@
     jumpSection: jumpSection, toggleTimer: toggleTimer, submit: submitExam,
     closeBlankModal: closeBlankModal, goFirstBlank: goFirstBlank, submitAnyway: submitAnyway,
     retry: retry, backToList: backToList, shareExam: shareExam, shareResult: shareResult,
-    _test: { EXAMS: EXAMS, scoreExam: scoreExam, normalizeText: normalizeText, questionCount: questionCount }
+    _test: { EXAMS: EXAMS, scoreExam: scoreExam, normalizeText: normalizeText, questionCount: questionCount, parseNumber: parseNumber, isCorrect: isCorrect, selfMarks: selfMarks }
   };
 })();
 
