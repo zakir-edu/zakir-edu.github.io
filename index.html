@@ -217,6 +217,19 @@
         </div>
     </header>
 
+    <!-- Main tabs: Library | Interactive exams -->
+    <nav class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex gap-2">
+            <button id="tab-library" onclick="ZakirExams.showView('library')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-black transition flex items-center justify-center gap-2 bg-teal-600 text-white shadow-md shadow-teal-600/25">
+                <i class="fa-solid fa-book-open"></i> المكتبة
+            </button>
+            <button id="tab-exams" onclick="ZakirExams.showView('exams')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-black transition flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">
+                <i class="fa-solid fa-pen-to-square"></i> امتحانات تفاعلية
+            </button>
+        </div>
+    </nav>
+
+
     <!-- Floating Study Timer Widget -->
     <div id="study-timer-widget" class="hidden fixed bottom-5 left-5 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4 w-72">
         <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5 mb-3">
@@ -276,7 +289,7 @@
     </div>
 
     <!-- Hero Section -->
-    <section class="relative overflow-hidden bg-gradient-to-b from-teal-900 via-slate-900 to-slate-900 text-white py-10 sm:py-14">
+    <section id="hero-section" class="relative overflow-hidden bg-gradient-to-b from-teal-900 via-slate-900 to-slate-900 text-white py-10 sm:py-14">
         <div class="absolute inset-0 opacity-15 pointer-events-none" style="background-image: radial-gradient(#14b8a6 1px, transparent 1px); background-size: 24px 24px;"></div>
         <div class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -341,7 +354,7 @@
     </section>
 
     <!-- Main Content Container -->
-    <main class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+    <main id="library-main" class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
 
         <!-- Filters Section -->
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 dark:border-slate-800 mb-8 space-y-4">
@@ -425,6 +438,59 @@
         </div>
 
     </main>
+
+    <!-- Interactive exams (guest, no registration, nothing is collected) -->
+    <main id="exams-main" class="hidden max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+        <div id="exam-list-wrap">
+            <div class="text-center mb-6">
+                <h2 class="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white">امتحانات تفاعلية</h2>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+                    حلّ بنفسك من غير أي تسجيل أو حساب، وفي الآخر تطلع لك النتيجة والتصحيح بشرح «ببساطة».
+                    أفضل درجتك بتتحفظ على جهازك انت بس، ومفيش أي بيانات بتتجمع أو بتتبعت لأي مكان.
+                </p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 mb-6">
+                <div class="flex flex-wrap gap-2.5">
+                    <select id="exam-filter-subject" onchange="ZakirExams.renderList()" aria-label="فلترة بالمادة" class="flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <option value="all">كل المواد</option>
+                    </select>
+                    <select id="exam-filter-type" onchange="ZakirExams.renderList()" aria-label="فلترة بنوع الامتحان" class="flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <option value="all">كل الأنواع</option>
+                    </select>
+                    <select id="exam-filter-year" onchange="ZakirExams.renderList()" aria-label="فلترة بالسنة" class="flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <option value="all">كل السنوات</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="exam-list" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+        </div>
+
+        <div id="exam-runner" class="hidden"></div>
+        <div id="exam-result" class="hidden"></div>
+    </main>
+
+    <!-- Unanswered-questions warning -->
+    <div id="exam-blank-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="exam-blank-title">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center gap-2.5 mb-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <h3 id="exam-blank-title" class="font-black text-base text-slate-800 dark:text-white">فيه أسئلة لسه فاضية</h3>
+            </div>
+            <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                الأسئلة دي من غير إجابة: <span id="exam-blank-list" class="font-black text-amber-600 dark:text-amber-400"></span>.
+                لو سلّمت دلوقتي هتتحسب صفر.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-2 mt-5">
+                <button onclick="ZakirExams.goFirstBlank()" class="flex-1 px-4 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-black transition">ارجع أكمّلها</button>
+                <button onclick="ZakirExams.submitAnyway()" class="flex-1 px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-black transition">سلّم على أي حال</button>
+            </div>
+        </div>
+    </div>
+
 
     <!-- ========================================== -->
     <!-- 1. OWNER PASSWORD MODAL                    -->
@@ -3373,5 +3439,614 @@
             initCloudStorage();
         });
     </script>
+<script>
+/* ===== Zakir interactive exams (guest, no registration, no data collection) =====
+   Everything runs in the visitor's browser. Best score is kept only in
+   localStorage on the student's own device. No network calls are made here. */
+(function () {
+  'use strict';
+
+  function tf(prompt, answer, exp) { return { type: 'tf', prompt: prompt, options: ['True', 'False'], answer: answer ? 0 : 1, exp: exp, marks: 2 }; }
+  function mcq(prompt, options, answer, exp) { return { type: 'mcq', prompt: prompt, options: options, answer: answer, exp: exp, marks: 2 }; }
+  function match(left, options, answer, exp) { return { type: 'match', prompt: left, options: options, answer: answer, exp: exp, marks: 4 }; }
+  function term(abbr, full, accepted, exp) { return { type: 'text', prompt: abbr, answerText: full, accepted: accepted, exp: exp, marks: 2 }; }
+
+  var MATCH_OPTS_EXPECTED = [
+    '1. Important particularly to the patient and in legal matters',
+    '2. A person, place, or thing about which the organization wishes to store data',
+    '3. Data are consistent and information generated is understandable',
+    '4. Electronic transfer of complex data from one place to another',
+    '5. The way data flow from node to node in the network'
+  ];
+  var MATCH_OPTS_2026 = [
+    '1. data are consistent and information generated is understandable',
+    '2. is the electronic transfer of complex data from one place to another.',
+    '3. is the way data flow from node to node in the network.',
+    '4. important particularly to the patient and in legal matters',
+    '5. A person, place, or thing about which the organization wishes to store data'
+  ];
+
+  var EXAMS = [
+    {
+      id: 'his-expected',
+      title: 'الامتحان المتوقع — نظم المعلومات الصحية',
+      subject: 'نظم المعلومات الصحية',
+      type: 'امتحان متوقع',
+      year: 'متوقع 2027',
+      total: 80, minutes: 120,
+      note: 'مبني من تحليل الامتحانات السابقة 2019–2026 والأسئلة الأكثر تكرارًا، بنفس شكل الامتحان ودرجاته.',
+      sections: [
+        { title: 'Q1: True or False', marks: 20, questions: [
+          tf('Database is an organized collection of facts and information, typically consisting of two or more related data files.', true, 'تعريف حرفي من غير فخ.'),
+          tf('A computer based information system is a single set of hardware.', false, 'الفخ في single وhardware لوحدها: CBIS ستة عناصر: hardware, software, databases, telecommunications, people, procedures.'),
+          tf('Health information system saves money in the long run.', true, 'على المدى الطويل يوفر، بعد تكلفة التأسيس.'),
+          tf('Health information systems have ability to decrease medical errors.', true, 'decrease صح، وincrease هي الصيغة الغلط.'),
+          tf('HIS can be electronic only.', false, 'الفخ only: يدوي أو إلكتروني.'),
+          tf('Health care data are items of knowledge about an individual patient only.', false, 'الفخ only: مريض أو مجموعة مرضى.'),
+          tf('Reliability means data are consistent and information generated is understandable.', true, 'النصين موجودين: اتساق + فهم.'),
+          tf('The first step of system development is system analysis.', false, 'الفخ first: الأولى التحقيق Investigation، والتحليل تاني خطوة.'),
+          tf('Integrity assures that the data is accurate and has not been changed.', true, 'سلامة = دقة وعدم تغيير، غير السرية.'),
+          tf('Data marts are structurally different from data warehouses.', false, 'متشابهة التركيب وأصغر، الفرق حجم مش تركيب.')
+        ]},
+        { title: 'Q2: Choose the correct answer', marks: 20, questions: [
+          mcq('……… is the activity of gathering and capturing raw data.', ['Input', 'Output', 'Process', 'Feedback'], 0, 'جمع البيانات الخام إدخال.'),
+          mcq('……… means converting or transforming data into useful outputs.', ['Input', 'Processing', 'Output', 'Feedback'], 1, 'التحويل هو المعالجة.'),
+          mcq('Data quality includes ………', ['Accuracy and validity', 'Reliability', 'Completeness', 'All of the above'], 3, 'كل الاختيارات مكونات جودة، فالإجابة الكل.'),
+          mcq('Factors influencing successful health information technology implementation:', ['Technical', 'Reliability', 'Completeness', 'All of the above'], 0, 'البدائل التانية من جودة البيانات، فالكل هنا غلط وTechnical هي الصح. عوامل الكتاب: technical, sociological, organizational.'),
+          mcq('……… is a branch of computer science devoted to emulating the human mind.', ['Artificial intelligence', 'Simulation', 'Modeling', 'None of them'], 0, 'تعريف الذكاء الاصطناعي الحرفي: محاكاة العقل البشري.'),
+          mcq('……… is a measure of media capacity.', ['Bandwidth', 'Media', 'Service carriers', 'None of them'], 0, 'عرض النطاق سعة الوسيط، والوسيط هو المسار.'),
+          mcq('The basic component in the OODB is ………', ['An entity', 'An object', 'A table', 'None of them'], 1, 'كائنية التوجه أساسها كائن، والكيان للنمذجة والجدول للعلائقية.'),
+          mcq('The attributes of an ERD can be shown as ……… shapes extending from the entities.', ['Square', 'Oval', 'Circle', 'None of them'], 1, 'الخاصية بيضاوي، والكيان مستطيل والعلاقة معين.'),
+          mcq('In ERD, relationships among any two entities may be:', ['One-to-one', 'One-to-many', 'Many-to-many', 'All of the above'], 3, 'واحد لواحد وواحد لكتير وكتير لكتير، التلاتة ممكنين.'),
+          mcq('Architecture perspectives are:', ['Characteristics and capabilities', 'Application integration', 'All of the above', 'None of the above'], 2, 'المنظوران مذكورين الاتنين: خصائص وقدرات + تكامل تطبيقات.')
+        ]},
+        { title: 'Q3: Match', marks: 20, questions: [
+          match('a) Reliability', MATCH_OPTS_EXPECTED, 2, 'بيانات متسقة ومعلومات مفهومة، أشهر زوج توصيل.'),
+          match('b) Confidentiality and security', MATCH_OPTS_EXPECTED, 0, 'للمريض وقانونيًا، دي علامة الزوج.'),
+          match('c) Entities', MATCH_OPTS_EXPECTED, 1, 'شخص أو مكان أو شيء نخزن عنه بيانات.'),
+          match('d) Logical topology', MATCH_OPTS_EXPECTED, 4, 'تدفق البيانات منطقي، وتوصيل الأسلاك فيزيائي.'),
+          match('e) Telematics', MATCH_OPTS_EXPECTED, 3, 'نقل بيانات معقدة إلكترونيًا بين الأماكن.')
+        ]},
+        { title: 'Q4: Write the full term', marks: 20, questions: [
+          term('EHR', 'Electronic Health Record', ['Electronic Health Record'], 'السجل الصحي الإلكتروني. الفرق بين EHR وEMR كلمة الوسط Health/Medical وهي الدرجتين.'),
+          term('EMR', 'Electronic Medical Record', ['Electronic Medical Record'], 'السجل الطبي الإلكتروني.'),
+          term('DSS', 'Decision Support System', ['Decision Support System'], 'نظام دعم القرار.'),
+          term('DBMS', 'Database Management System', ['Database Management System'], 'نظام إدارة قاعدة البيانات.'),
+          term('ERD', 'Entity Relationship Diagram', ['Entity Relationship Diagram'], 'مخطط علاقات الكيانات.'),
+          term('OODB', 'Object-Oriented Database', ['Object-Oriented Database', 'Object Oriented Database'], 'قاعدة بيانات كائنية التوجه. اكتب Oriented كاملة.'),
+          term('AI', 'Artificial Intelligence', ['Artificial Intelligence'], 'الذكاء الاصطناعي.'),
+          term('WAN', 'Wide Area Network', ['Wide Area Network'], 'شبكة واسعة النطاق.'),
+          term('SaaS', 'Software as a Service', ['Software as a Service'], 'البرمجيات كخدمة. اكتب as a Service كاملة.'),
+          term('SQL', 'Structured Query Language', ['Structured Query Language'], 'لغة الاستعلام الهيكلية. اكتب Structured Query صح.')
+        ]}
+      ]
+    },
+    {
+      id: 'his-2026',
+      title: 'امتحان نظم المعلومات الصحية — ترم أول 2026',
+      subject: 'نظم المعلومات الصحية',
+      type: 'امتحان حقيقي',
+      year: '2026',
+      total: 80, minutes: 120,
+      note: 'نفس أسئلة ورقة الامتحان الحقيقية ترم أول 2026، شعبة التسجيل الطبي والإحصاء، بنفس الترتيب والدرجات.',
+      sections: [
+        { title: 'Q1: Put True (✓) or False (×)', marks: 20, questions: [
+          tf('HIS can be electronic only.', false, 'الفخ only: نظام المعلومات الصحية يدوي أو إلكتروني.'),
+          tf('Data marts are structurally different from data warehouses.', false, 'متشابهة التركيب وأصغر حجمًا ومركزة على موضوع، الفرق حجم مش تركيب.'),
+          tf('Health Information systems have ability to decrease medical errors.', true, 'decrease صح، وincrease هي الصيغة الغلط.'),
+          tf('The primary key cannot be duplicated within a table and contain a null value.', true, 'المفتاح الأساسي فريد لا يتكرر ولا يقبل قيمة فارغة null، نص الكتاب: cannot be duplicated and cannot contain a null value.'),
+          tf('Computer literacy is knowledge of computer systems and equipment.', true, 'تعريف الكتاب: معرفة أنظمة الكمبيوتر ومعداته وطريقة عملها.'),
+          tf('Users are people who work with information systems to get results.', true, 'المستخدمون هم من يعملون مع نظم المعلومات للحصول على النتائج.'),
+          tf('Health care data are items of knowledge about an individual patient or a group of patients.', true, 'مريض واحد أو مجموعة مرضى، ومفيش only هنا فهي صح.'),
+          tf('Health Information system save money in the long run.', true, 'يوفر على المدى الطويل بعد تكلفة التأسيس.'),
+          tf('Integrity assures that the data is accurate and has not been changed.', true, 'سلامة البيانات = دقة وعدم تغيير، غير السرية.'),
+          tf('Medical billing is one of the common features of medical software.', true, 'الفوترة الطبية من الخصائص الشائعة للبرمجيات الطبية، وكلمة one of بتخليها صح.')
+        ]},
+        { title: 'Q2: Choose the correct answer from (a, b, c, d)', marks: 20, questions: [
+          mcq('……… is the activity of gathering and capturing raw data.', ['Input', 'output', 'process', 'none of them'], 0, 'جمع البيانات الخام إدخال.'),
+          mcq('The systems …… defines the problems and opportunities of the existing system.', ['Analysis', 'implementation', 'Design', 'none of them'], 0, 'تحليل النظام يحدد مشكلات وفرص النظام الحالي، وهو الخطوة التانية بعد التحقيق.'),
+          mcq('……… is a branch of computer science devoted to emulating the human mind.', ['Artificial intelligence', 'Simulation', 'Modeling', 'none of them'], 0, 'تعريف الذكاء الاصطناعي الحرفي: محاكاة العقل البشري.'),
+          mcq('Factors influencing successful health information technology implementation', ['Technical.', 'Reliability.', 'Completeness.', 'all of the above'], 0, 'البدائل التانية من جودة البيانات، فالكل غلط. عوامل الكتاب: technical, sociological, organizational.'),
+          mcq('…… is a measure of media capacity.', ['Bandwidth', 'Media', 'Service Carriers', 'none of them'], 0, 'عرض النطاق سعة الوسيط، والوسيط هو المسار.'),
+          mcq('The attributes of an ERD can be shown as …… shapes extending from the entities.', ['square', 'oval', 'circle', 'none of them'], 1, 'الخاصية بيضاوي، والكيان مستطيل والعلاقة معين.'),
+          mcq('The basic component in the OODB is ………', ['an entity', 'an object', 'a table', 'none of them'], 1, 'كائنية التوجه أساسها كائن، والكيان للنمذجة والجدول للعلائقية.'),
+          mcq('Global Challenges in information systems is ……', ['Procedures.', 'people.', 'Cultural.', 'All of them'], 2, 'تحديات الكتاب العالمية: ثقافية ولغة ووقت ومسافة وبنية تحتية وعملة وغيرها. Procedures وpeople عناصر CBIS مش تحديات عالمية، فالكل غلط.'),
+          mcq('Data quality includes……', ['characteristics', 'capabilities', 'completeness.', 'all of the above'], 2, 'completeness مكوّن جودة بيانات. characteristics وcapabilities من منظورات المعمارية Architecture perspectives، فالكل هنا فخ وغلط.'),
+          mcq('In ERD relationships among any two entities may be', ['one-to-one', 'one-to-many', 'many-to-many', 'all of the above'], 3, 'واحد لواحد وواحد لكتير وكتير لكتير، التلاتة ممكنين.')
+        ]},
+        { title: 'Q3: Match the words on the left with the sentence on the right', marks: 20, questions: [
+          match('a) The logical topology', MATCH_OPTS_2026, 2, 'تدفق البيانات من عقدة لعقدة = منطقي، وتوصيل الأسلاك فيزيائي.'),
+          match('b) confidentiality and security', MATCH_OPTS_2026, 3, 'للمريض وقانونيًا، علامة الزوج.'),
+          match('c) Entities', MATCH_OPTS_2026, 4, 'شخص أو مكان أو شيء نخزن عنه بيانات.'),
+          match('d) Reliability', MATCH_OPTS_2026, 0, 'بيانات متسقة ومعلومات مفهومة.'),
+          match('e) Telematics', MATCH_OPTS_2026, 1, 'نقل بيانات معقدة إلكترونيًا بين الأماكن.')
+        ]},
+        { title: 'Q4: Define the following terms', marks: 20, questions: [
+          term('SQL', 'Structured Query Language', ['Structured Query Language'], 'لغة الاستعلام الهيكلية. الإملاء مهم: Structured Query.'),
+          term('EPR', 'Electronic Patient Record', ['Electronic Patient Record'], 'سجل المريض الإلكتروني. Patient هنا، غير Health في EHR وMedical في EMR.'),
+          term('WAN', 'Wide Area Network', ['Wide Area Network'], 'شبكة واسعة النطاق.'),
+          term('IOM', 'Institute of Medicine', ['Institute of Medicine'], 'معهد الطب.'),
+          term('IT', 'Information Technology', ['Information Technology'], 'تكنولوجيا المعلومات.'),
+          term('DSS', 'Decision Support System', ['Decision Support System'], 'نظام دعم القرار.'),
+          term('AI', 'Artificial Intelligence', ['Artificial Intelligence'], 'الذكاء الاصطناعي.'),
+          term('OODB', 'Object-Oriented Database', ['Object-Oriented Database', 'Object Oriented Database'], 'قاعدة بيانات كائنية التوجه. اكتب Oriented كاملة.'),
+          term('DBMS', 'Database Management System', ['Database Management System'], 'نظام إدارة قاعدة البيانات.'),
+          term('SaaS', 'Software as a Service', ['Software as a Service'], 'البرمجيات كخدمة. اكتب as a Service كاملة.')
+        ]}
+      ]
+    }
+  ];
+
+
+  /* ---------- state ---------- */
+  var currentExam = null;
+  var answers = {};           // "s-q" -> option index (number) or text (string)
+  var startedAt = null;
+  var timerLeft = 0, timerInt = null, timerRunning = false, timerUsed = false;
+  var lastResult = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+  }
+  function questionCount(exam) {
+    return exam.sections.reduce(function (n, s) { return n + s.questions.length; }, 0);
+  }
+  function normalizeText(s) {
+    return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]/g, '');
+  }
+  function bestScore(id) {
+    try { var v = localStorage.getItem('zakir_exam_best_' + id); return v ? JSON.parse(v) : null; }
+    catch (e) { return null; }
+  }
+  function saveBest(id, score, pct) {
+    try {
+      var prev = bestScore(id);
+      if (!prev || score > prev.score) {
+        localStorage.setItem('zakir_exam_best_' + id, JSON.stringify({ score: score, pct: pct, date: new Date().toISOString().slice(0, 10) }));
+      }
+    } catch (e) { /* private mode: best score simply is not kept */ }
+  }
+
+  /* ---------- view switching ---------- */
+  function showView(view) {
+    var library = view === 'library';
+    $('hero-section').classList.toggle('hidden', !library);
+    $('library-main').classList.toggle('hidden', !library);
+    $('exams-main').classList.toggle('hidden', library);
+    $('tab-library').className = tabClass(library);
+    $('tab-exams').className = tabClass(!library);
+    if (!library) renderExamList();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function tabClass(active) {
+    return 'flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-black transition flex items-center justify-center gap-2 ' +
+      (active ? 'bg-teal-600 text-white shadow-md shadow-teal-600/25'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700');
+  }
+
+  /* ---------- exam list ---------- */
+  function fillFilters() {
+    function fill(id, values, allLabel) {
+      var sel = $(id); if (!sel || sel.options.length > 1) return;
+      sel.innerHTML = '<option value="all">' + allLabel + '</option>' +
+        values.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + '</option>'; }).join('');
+    }
+    function uniq(key) {
+      var seen = {}, out = [];
+      EXAMS.forEach(function (e) { if (!seen[e[key]]) { seen[e[key]] = 1; out.push(e[key]); } });
+      return out;
+    }
+    fill('exam-filter-subject', uniq('subject'), 'كل المواد');
+    fill('exam-filter-type', uniq('type'), 'كل الأنواع');
+    fill('exam-filter-year', uniq('year'), 'كل السنوات');
+  }
+
+  function renderExamList() {
+    fillFilters();
+    stopTimer();
+    currentExam = null; lastResult = null;
+    $('exam-runner').classList.add('hidden');
+    $('exam-result').classList.add('hidden');
+    $('exam-list-wrap').classList.remove('hidden');
+
+    var fSubject = $('exam-filter-subject').value;
+    var fType = $('exam-filter-type').value;
+    var fYear = $('exam-filter-year').value;
+    var list = EXAMS.filter(function (e) {
+      return (fSubject === 'all' || e.subject === fSubject) &&
+             (fType === 'all' || e.type === fType) &&
+             (fYear === 'all' || e.year === fYear);
+    });
+
+    $('exam-list').innerHTML = list.length ? list.map(function (e) {
+      var best = bestScore(e.id);
+      var typeColor = e.type === 'امتحان حقيقي'
+        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300';
+      return '<article class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 flex flex-col gap-3 card-hover">' +
+        '<div class="flex flex-wrap items-center gap-2">' +
+          '<span class="text-[11px] font-black px-2.5 py-1 rounded-full ' + typeColor + '">' + esc(e.type) + '</span>' +
+          '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">' + esc(e.subject) + '</span>' +
+          '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">' + esc(e.year) + '</span>' +
+        '</div>' +
+        '<h3 class="text-lg font-black text-slate-800 dark:text-white leading-snug">' + esc(e.title) + '</h3>' +
+        '<p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">' + esc(e.note) + '</p>' +
+        '<div class="grid grid-cols-3 gap-2 text-center">' +
+          statBox(questionCount(e), 'سؤال') + statBox(e.total, 'درجة') + statBox(e.minutes + ' د', 'الوقت') +
+        '</div>' +
+        (best ? '<p class="text-xs font-black text-emerald-600 dark:text-emerald-400"><i class="fa-solid fa-trophy ml-1"></i>أفضل درجة لك على هذا الجهاز: ' + best.score + '/' + e.total + ' (' + best.pct + '٪)</p>' : '') +
+        '<div class="mt-auto flex gap-2">' +
+          '<button onclick="ZakirExams.start(\'' + e.id + '\')" class="flex-1 px-4 py-3 rounded-xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-sm font-black shadow-lg shadow-teal-500/20 transition"><i class="fa-solid fa-pen-to-square ml-1"></i>ابدأ الامتحان</button>' +
+          '<button onclick="ZakirExams.shareExam(\'' + e.id + '\')" title="مشاركة رابط الامتحان" class="px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-black transition"><i class="fa-solid fa-share-nodes"></i></button>' +
+        '</div></article>';
+    }).join('')
+    : '<div class="col-span-full text-center py-14 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800">' +
+      '<p class="font-black text-slate-700 dark:text-slate-200">لا توجد امتحانات مطابقة للفلاتر</p>' +
+      '<button onclick="ZakirExams.resetFilters()" class="mt-4 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-black">إعادة ضبط الفلاتر</button></div>';
+  }
+  function statBox(value, label) {
+    return '<div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl py-2.5"><div class="font-black text-slate-800 dark:text-white">' + esc(value) + '</div><div class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">' + esc(label) + '</div></div>';
+  }
+  function resetFilters() {
+    ['exam-filter-subject', 'exam-filter-type', 'exam-filter-year'].forEach(function (id) { $(id).value = 'all'; });
+    renderExamList();
+  }
+
+  /* ---------- runner ---------- */
+  function startExam(id) {
+    var exam = EXAMS.filter(function (e) { return e.id === id; })[0];
+    if (!exam) return;
+    currentExam = exam; answers = {}; lastResult = null;
+    startedAt = Date.now();
+    timerLeft = exam.minutes * 60; timerUsed = false; stopTimer();
+    try { history.replaceState(null, '', '#exam=' + id); } catch (e) {}
+
+    $('exam-list-wrap').classList.add('hidden');
+    $('exam-result').classList.add('hidden');
+    $('exam-runner').classList.remove('hidden');
+
+    var letters = ['A', 'B', 'C', 'D', 'E'];
+    var html = '<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 mb-4">' +
+      '<h3 class="text-xl font-black text-slate-800 dark:text-white">' + esc(exam.title) + '</h3>' +
+      '<p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">' + esc(exam.note) + '</p>' +
+      '<p class="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">اختر إجاباتك، واكتب الاسم الكامل في قسم المصطلحات. لا تُعرض الإجابات الصحيحة قبل التسليم. أفضل درجتك تُحفظ على جهازك فقط.</p></div>';
+
+    html += '<div class="sticky top-[4.5rem] z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-2xl border border-slate-200 dark:border-slate-800 shadow-md p-3 mb-5">' +
+      '<div class="flex flex-wrap items-center gap-2 sm:gap-3">' +
+        '<span id="exam-progress" class="text-xs sm:text-sm font-black text-teal-700 dark:text-teal-300"></span>' +
+        '<div class="flex-1 min-w-[90px] h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div id="exam-progress-bar" class="h-full bg-gradient-to-l from-teal-500 to-emerald-500 rounded-full transition-all" style="width:0%"></div></div>' +
+        '<span id="exam-timer" class="font-mono font-black text-sm text-slate-700 dark:text-slate-200" dir="ltr"></span>' +
+        '<button id="exam-timer-btn" onclick="ZakirExams.toggleTimer()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black transition">تشغيل المؤقّت</button>' +
+        '<button onclick="ZakirExams.submit()" class="px-4 py-2 rounded-xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white text-xs sm:text-sm font-black shadow transition">تسليم الامتحان</button>' +
+      '</div>' +
+      '<div class="flex flex-wrap gap-1.5 mt-2.5">' +
+        exam.sections.map(function (s, i) {
+          return '<button onclick="ZakirExams.jumpSection(' + i + ')" class="px-3 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 text-[11px] sm:text-xs font-black hover:bg-teal-100 transition" dir="ltr">' + esc(s.title.split(':')[0]) + ' · ' + s.marks + '</button>';
+        }).join('') +
+      '</div></div>';
+
+    exam.sections.forEach(function (section, si) {
+      html += '<section id="exam-section-' + si + '" class="mb-7 scroll-mt-40">' +
+        '<h4 class="text-base sm:text-lg font-black text-white bg-gradient-to-l from-teal-700 to-emerald-600 rounded-2xl px-4 py-3 mb-3 flex items-center justify-between"><span dir="ltr" class="text-left">' + esc(section.title) + '</span><span class="text-xs bg-white/20 px-2.5 py-1 rounded-full">' + section.marks + ' درجة</span></h4>' +
+        '<div class="space-y-3">';
+      section.questions.forEach(function (q, qi) {
+        var key = si + '-' + qi;
+        html += '<article id="q-' + key + '" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 scroll-mt-44">' +
+          '<div class="flex items-start justify-between gap-3">' +
+            '<p class="font-bold text-slate-800 dark:text-slate-100 leading-relaxed" dir="ltr" style="text-align:left"><span class="text-teal-600 dark:text-teal-400 font-black">' + (qi + 1) + '.</span> ' + esc(q.prompt) + '</p>' +
+            '<span class="shrink-0 text-[11px] font-black px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">' + q.marks + (q.marks === 2 ? ' درجتان' : ' درجات') + '</span>' +
+          '</div>';
+        if (q.type === 'tf' || q.type === 'mcq') {
+          html += '<div class="grid ' + (q.type === 'tf' ? 'grid-cols-2' : 'sm:grid-cols-2') + ' gap-2 mt-3" role="radiogroup" aria-label="Question ' + (qi + 1) + '">';
+          q.options.forEach(function (opt, oi) {
+            html += '<button type="button" id="opt-' + key + '-' + oi + '" onclick="ZakirExams.choose(\'' + key + '\',' + oi + ')" ' +
+              'class="exam-opt text-left px-3.5 py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-bold text-sm text-slate-700 dark:text-slate-200 transition hover:border-teal-400" dir="ltr">' +
+              '<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 text-xs font-black mr-2">' + letters[oi] + '</span>' + esc(opt) + '</button>';
+          });
+          html += '</div>';
+        } else if (q.type === 'match') {
+          html += '<select id="match-' + key + '" onchange="ZakirExams.chooseMatch(\'' + key + '\', this.value)" aria-label="Matching ' + esc(q.prompt) + '" ' +
+            'class="mt-3 w-full px-3.5 py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-teal-500" dir="ltr" style="text-align:left">' +
+            '<option value="">— Choose the matching sentence —</option>' +
+            q.options.map(function (opt, oi) { return '<option value="' + oi + '">' + esc(opt) + '</option>'; }).join('') +
+            '</select>';
+        } else {
+          html += '<input type="text" id="text-' + key + '" oninput="ZakirExams.typeText(\'' + key + '\', this.value)" ' +
+            'placeholder="Write the full term…" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Full term for ' + esc(q.prompt) + '" ' +
+            'class="mt-3 w-full px-3.5 py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-sm text-slate-800 dark:text-white focus:outline-none focus:border-teal-500" dir="ltr" style="text-align:left">';
+        }
+        html += '</article>';
+      });
+      html += '</div></section>';
+    });
+
+    html += '<div class="flex flex-col sm:flex-row gap-2 pb-4">' +
+      '<button onclick="ZakirExams.submit()" class="flex-1 px-5 py-4 rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-black shadow-lg shadow-teal-500/20 transition"><i class="fa-solid fa-flag-checkered ml-1"></i>تسليم الامتحان وعرض النتيجة</button>' +
+      '<button onclick="ZakirExams.backToList()" class="px-5 py-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-black text-slate-700 dark:text-slate-200 transition">الرجوع لقائمة الامتحانات</button></div>';
+
+    $('exam-runner').innerHTML = html;
+    updateProgress(); renderTimer();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function answeredCount() {
+    return Object.keys(answers).filter(function (k) {
+      var v = answers[k];
+      return v !== null && v !== undefined && String(v).trim() !== '';
+    }).length;
+  }
+  function updateProgress() {
+    if (!currentExam) return;
+    var total = questionCount(currentExam), done = answeredCount();
+    var el = $('exam-progress'), bar = $('exam-progress-bar');
+    if (el) el.textContent = 'أجبت عن ' + done + ' من ' + total;
+    if (bar) bar.style.width = (total ? Math.round(done * 100 / total) : 0) + '%';
+  }
+  function paintChoice(key) {
+    var parts = key.split('-'), q = currentExam.sections[+parts[0]].questions[+parts[1]];
+    q.options.forEach(function (_opt, oi) {
+      var btn = $('opt-' + key + '-' + oi); if (!btn) return;
+      var active = answers[key] === oi;
+      btn.className = 'exam-opt text-left px-3.5 py-3 rounded-xl border-2 font-bold text-sm transition ' +
+        (active ? 'border-teal-600 bg-teal-600 text-white shadow-md shadow-teal-600/25'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 hover:border-teal-400');
+      var badge = btn.querySelector('span');
+      if (badge) badge.className = 'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-black mr-2 ' +
+        (active ? 'bg-white text-teal-700' : 'bg-slate-200 dark:bg-slate-700');
+    });
+  }
+  function choose(key, oi) { answers[key] = oi; paintChoice(key); updateProgress(); }
+  function chooseMatch(key, value) {
+    if (value === '') delete answers[key]; else answers[key] = parseInt(value, 10);
+    updateProgress();
+  }
+  function typeText(key, value) {
+    if (String(value).trim() === '') delete answers[key]; else answers[key] = value;
+    updateProgress();
+  }
+  function jumpSection(i) {
+    var el = $('exam-section-' + i);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ---------- timer (optional) ---------- */
+  function renderTimer() {
+    var el = $('exam-timer'); if (!el) return;
+    var m = Math.floor(timerLeft / 60), s = timerLeft % 60;
+    el.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    el.className = 'font-mono font-black text-sm ' + (timerLeft <= 300 && timerUsed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200');
+    var btn = $('exam-timer-btn');
+    if (btn) btn.textContent = timerRunning ? 'إيقاف المؤقّت' : (timerUsed ? 'استئناف المؤقّت' : 'تشغيل المؤقّت');
+  }
+  function toggleTimer() {
+    if (timerRunning) { stopTimer(); renderTimer(); return; }
+    timerUsed = true; timerRunning = true;
+    timerInt = setInterval(function () {
+      timerLeft = Math.max(0, timerLeft - 1); renderTimer();
+      if (timerLeft === 0) {
+        stopTimer(); renderTimer();
+        showExamToast('انتهى وقت المؤقّت. راجع إجاباتك ثم سلّم الامتحان.');
+      }
+    }, 1000);
+    renderTimer();
+  }
+  function stopTimer() {
+    if (timerInt) clearInterval(timerInt);
+    timerInt = null; timerRunning = false;
+  }
+  function showExamToast(msg) {
+    if (typeof window.showToast === 'function') { window.showToast(msg); return; }
+    var t = $('toast'), m = $('toast-msg');
+    if (t && m) { m.textContent = msg; t.classList.remove('hidden'); setTimeout(function () { t.classList.add('hidden'); }, 4000); }
+  }
+
+  /* ---------- scoring ---------- */
+  function isCorrect(q, given) {
+    if (given === null || given === undefined || String(given).trim() === '') return false;
+    if (q.type === 'text') {
+      var g = normalizeText(given);
+      return q.accepted.some(function (a) { return normalizeText(a) === g; });
+    }
+    return given === q.answer;
+  }
+  function givenLabel(q, given) {
+    if (given === null || given === undefined || String(given).trim() === '') return '— لم تُجب —';
+    if (q.type === 'text') return String(given);
+    return q.options[given] || '—';
+  }
+  function correctLabel(q) {
+    return q.type === 'text' ? q.answerText : q.options[q.answer];
+  }
+  function scoreExam(exam, ans) {
+    var score = 0, correct = 0, wrong = 0, blank = 0, sectionScores = [], review = [];
+    exam.sections.forEach(function (section, si) {
+      var sScore = 0;
+      section.questions.forEach(function (q, qi) {
+        var given = ans[si + '-' + qi];
+        var isBlank = given === null || given === undefined || String(given).trim() === '';
+        var ok = !isBlank && isCorrect(q, given);
+        if (isBlank) blank++; else if (ok) correct++; else wrong++;
+        if (ok) { score += q.marks; sScore += q.marks; }
+        review.push({ section: si, index: qi, q: q, given: given, blank: isBlank, ok: ok });
+      });
+      sectionScores.push({ title: section.title, score: sScore, marks: section.marks });
+    });
+    return { score: score, total: exam.total, pct: Math.round(score * 100 / exam.total),
+             correct: correct, wrong: wrong, blank: blank, sectionScores: sectionScores, review: review };
+  }
+
+  function submitExam() {
+    if (!currentExam) return;
+    var blanks = [];
+    currentExam.sections.forEach(function (section, si) {
+      section.questions.forEach(function (q, qi) {
+        var v = answers[si + '-' + qi];
+        if (v === null || v === undefined || String(v).trim() === '') {
+          blanks.push({ key: si + '-' + qi, label: section.title.split(':')[0] + ' سؤال ' + (qi + 1) });
+        }
+      });
+    });
+    if (blanks.length) {
+      $('exam-blank-list').textContent = blanks.map(function (b) { return b.label; }).join('، ');
+      $('exam-blank-modal').classList.remove('hidden');
+      $('exam-blank-modal').dataset.firstBlank = blanks[0].key;
+      return;
+    }
+    finishExam();
+  }
+  function closeBlankModal() { $('exam-blank-modal').classList.add('hidden'); }
+  function goFirstBlank() {
+    var key = $('exam-blank-modal').dataset.firstBlank;
+    closeBlankModal();
+    var el = $('q-' + key);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('ring-4', 'ring-amber-400');
+      setTimeout(function () { el.classList.remove('ring-4', 'ring-amber-400'); }, 2200);
+    }
+  }
+  function submitAnyway() { closeBlankModal(); finishExam(); }
+
+  function finishExam() {
+    stopTimer();
+    var result = scoreExam(currentExam, answers);
+    result.exam = currentExam;
+    result.elapsedSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+    lastResult = result;
+    saveBest(currentExam.id, result.score, result.pct);
+    renderResult(result);
+  }
+
+  function fmtDuration(sec) {
+    var m = Math.floor(sec / 60), s = sec % 60;
+    if (m >= 60) return Math.floor(m / 60) + ' ساعة و' + (m % 60) + ' دقيقة';
+    return m + ' دقيقة و' + s + ' ثانية';
+  }
+  function gradeMessage(pct) {
+    if (pct >= 90) return 'ممتاز! جاهز للامتحان.';
+    if (pct >= 75) return 'جيد جدًا، راجع الغلطات بس.';
+    if (pct >= 60) return 'جيد، وفيه موضوعات محتاجة تثبيت.';
+    if (pct >= 50) return 'عدّيت، بس راجع الشرح تحت وحاول تاني.';
+    return 'لا بأس، دي فايدة التدريب. راجع كل غلطة وحاول مرة كمان.';
+  }
+
+  function renderResult(result) {
+    $('exam-runner').classList.add('hidden');
+    $('exam-list-wrap').classList.add('hidden');
+    var wrap = $('exam-result');
+    wrap.classList.remove('hidden');
+
+    var html = '<div class="bg-gradient-to-b from-teal-800 to-emerald-700 text-white rounded-3xl shadow-xl p-6 sm:p-8 text-center mb-5">' +
+      '<p class="text-teal-200 text-sm font-black">نتيجتك في ' + esc(result.exam.title) + '</p>' +
+      '<div class="text-6xl sm:text-7xl font-black my-2" dir="ltr">' + result.score + '<span class="text-3xl text-teal-200">/' + result.total + '</span></div>' +
+      '<p class="text-xl font-black">' + result.pct + '٪ — ' + gradeMessage(result.pct) + '</p>' +
+      '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5 text-sm">' +
+        result.sectionScores.map(function (s) {
+          return '<div class="bg-white/15 rounded-2xl py-3 px-2"><div class="font-black" dir="ltr">' + esc(s.title.split(':')[0]) + '</div><div class="text-lg font-black">' + s.score + '/' + s.marks + '</div></div>';
+        }).join('') +
+      '</div>' +
+      '<div class="flex flex-wrap justify-center gap-2 mt-4 text-xs sm:text-sm font-black">' +
+        '<span class="bg-emerald-500/30 border border-emerald-300/40 px-3 py-1.5 rounded-full">صح: ' + result.correct + '</span>' +
+        '<span class="bg-rose-500/30 border border-rose-300/40 px-3 py-1.5 rounded-full">غلط: ' + result.wrong + '</span>' +
+        '<span class="bg-white/15 border border-white/30 px-3 py-1.5 rounded-full">فاضي: ' + result.blank + '</span>' +
+        '<span class="bg-white/15 border border-white/30 px-3 py-1.5 rounded-full">الوقت: ' + fmtDuration(result.elapsedSec) + '</span>' +
+      '</div>' +
+      '<div class="flex flex-col sm:flex-row justify-center gap-2 mt-6">' +
+        '<button onclick="ZakirExams.retry()" class="px-5 py-3 rounded-xl bg-white text-teal-800 font-black hover:bg-teal-50 transition"><i class="fa-solid fa-rotate-right ml-1"></i>إعادة المحاولة</button>' +
+        '<button onclick="ZakirExams.shareResult()" class="px-5 py-3 rounded-xl bg-white/15 border border-white/40 text-white font-black hover:bg-white/25 transition"><i class="fa-solid fa-share-nodes ml-1"></i>شارك نتيجتك</button>' +
+        '<button onclick="ZakirExams.backToList()" class="px-5 py-3 rounded-xl bg-white/15 border border-white/40 text-white font-black hover:bg-white/25 transition">كل الامتحانات</button>' +
+        '<button onclick="ZakirExams.showView(\'library\')" class="px-5 py-3 rounded-xl bg-white/15 border border-white/40 text-white font-black hover:bg-white/25 transition">راجع من المكتبة</button>' +
+      '</div></div>';
+
+    html += '<h4 class="text-lg font-black text-slate-800 dark:text-white mb-3">تصحيح كل سؤال</h4>';
+    var currentSection = -1;
+    result.review.forEach(function (item) {
+      if (item.section !== currentSection) {
+        currentSection = item.section;
+        html += '<h5 class="font-black text-teal-700 dark:text-teal-300 mt-5 mb-2" dir="ltr" style="text-align:left">' + esc(result.exam.sections[currentSection].title) + '</h5>';
+      }
+      var q = item.q;
+      var badge = item.blank
+        ? '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200">لم تُجب</span>'
+        : item.ok
+          ? '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">صح ✓ +' + q.marks + '</span>'
+          : '<span class="text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">غلط ✗ 0</span>';
+      html += '<article class="bg-white dark:bg-slate-900 rounded-2xl border ' + (item.ok ? 'border-emerald-200 dark:border-emerald-900' : 'border-rose-200 dark:border-rose-900') + ' shadow-sm p-4 mb-2.5">' +
+        '<div class="flex items-start justify-between gap-3">' +
+          '<p class="font-bold text-slate-800 dark:text-slate-100 leading-relaxed" dir="ltr" style="text-align:left"><span class="text-teal-600 dark:text-teal-400 font-black">' + (item.index + 1) + '.</span> ' + esc(q.prompt) + '</p>' + badge +
+        '</div>' +
+        '<div class="mt-2.5 space-y-1 text-sm">' +
+          '<p class="' + (item.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300') + ' font-bold">إجابتك: <span dir="ltr" class="inline-block">' + esc(givenLabel(q, item.given)) + '</span></p>' +
+          (item.ok ? '' : '<p class="text-emerald-700 dark:text-emerald-300 font-bold">الإجابة الصح: <span dir="ltr" class="inline-block">' + esc(correctLabel(q)) + '</span></p>') +
+          '<p class="text-slate-600 dark:text-slate-300 leading-relaxed"><span class="font-black text-teal-700 dark:text-teal-300">ببساطة:</span> ' + esc(q.exp) + '</p>' +
+        '</div></article>';
+    });
+
+    html += '<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-2xl p-4 mt-5 text-sm text-amber-800 dark:text-amber-200 leading-relaxed">' +
+      '<span class="font-black">قبل ما تحكم في صح/غلط</span> دوّر على only وincrease وsingle وfirst/last وdifferent. وفي الاختياري، All of the above صح بس لما كل اختيار لوحده صح.</div>';
+
+    wrap.innerHTML = html;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ---------- sharing (link/result text only, nothing is uploaded) ---------- */
+  function examUrl(id) {
+    return location.origin + location.pathname + '#exam=' + id;
+  }
+  function shareText(title, text, url) {
+    if (navigator.share) {
+      navigator.share({ title: title, text: text, url: url }).catch(function () {});
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text + '\n' + url).then(function () {
+        showExamToast('اتنسخ الرابط، الصقه لأي حد عايز يمتحن.');
+      }).catch(function () { window.prompt('انسخ الرابط:', url); });
+    } else {
+      window.prompt('انسخ الرابط:', url);
+    }
+  }
+  function shareExam(id) {
+    var exam = EXAMS.filter(function (e) { return e.id === id; })[0];
+    if (!exam) return;
+    shareText(exam.title, 'جرّب الامتحان التفاعلي ده على منصة ذاكر: ' + exam.title + ' (' + exam.total + ' درجة)', examUrl(id));
+  }
+  function shareResult() {
+    if (!lastResult) return;
+    shareText('نتيجتي على منصة ذاكر',
+      'جبت ' + lastResult.score + '/' + lastResult.total + ' (' + lastResult.pct + '٪) في ' + lastResult.exam.title + ' على منصة ذاكر. جرّب تحلّه انت كمان:',
+      examUrl(lastResult.exam.id));
+  }
+
+  function backToList() {
+    try { history.replaceState(null, '', '#exams'); } catch (e) {}
+    renderExamList();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function retry() { if (currentExam) startExam(currentExam.id); }
+
+  /* ---------- init / deep links ---------- */
+  function init() {
+    var hash = location.hash || '';
+    if (hash.indexOf('#exam=') === 0) {
+      var id = hash.slice(6);
+      if (EXAMS.some(function (e) { return e.id === id; })) { showView('exams'); startExam(id); return; }
+    }
+    if (hash === '#exams') showView('exams');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  window.ZakirExams = {
+    showView: showView, renderList: renderExamList, resetFilters: resetFilters,
+    start: startExam, choose: choose, chooseMatch: chooseMatch, typeText: typeText,
+    jumpSection: jumpSection, toggleTimer: toggleTimer, submit: submitExam,
+    closeBlankModal: closeBlankModal, goFirstBlank: goFirstBlank, submitAnyway: submitAnyway,
+    retry: retry, backToList: backToList, shareExam: shareExam, shareResult: shareResult,
+    _test: { EXAMS: EXAMS, scoreExam: scoreExam, normalizeText: normalizeText, questionCount: questionCount }
+  };
+})();
+
+</script>
 </body>
 </html>
