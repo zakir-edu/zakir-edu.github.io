@@ -4290,7 +4290,15 @@
         '<h4 class="text-base sm:text-lg font-black text-white bg-gradient-to-l from-teal-700 to-emerald-600 rounded-2xl px-4 py-3 mb-3 flex items-center justify-between"><span dir="ltr" class="text-left">' + esc(section.title) + '</span><span class="text-xs bg-white/20 px-2.5 py-1 rounded-full">' + section.marks + ' درجة</span></h4>' +
         (section.intro ? '<div class="bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 rounded-2xl p-4 mb-3 text-sm sm:text-base font-bold text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line" dir="ltr" style="text-align:left">' + esc(section.intro) + '</div>' : '') +
         '<div class="space-y-3">';
+      var matchQs = section.questions.map(function(q,qi){return {q:q,qi:qi};}).filter(function(x){return x.q.type==='match';});
+      if (matchQs.length) {
+        html += '<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 mb-3"><p class="text-sm font-black text-teal-700 dark:text-teal-300 mb-3">وصّل كل جملة من الشمال بما يقابلها من اليمين: دوس على الجملة ثم على مقابلها.</p><div class="grid grid-cols-2 gap-3" dir="ltr">';
+        html += '<div class="space-y-2">' + matchQs.map(function(x){ var key=si+'-'+x.qi; return '<button type="button" id="matchL-'+key+'" onclick="ZakirExams.pickMatchLeft(\''+key+'\')" class="w-full text-left px-3 py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-bold text-sm text-slate-700 dark:text-slate-200 transition"><span class="text-teal-600 font-black">'+(x.qi+1)+'.</span> '+esc(x.q.prompt)+' <span id="matchTag-'+key+'" class="inline-block px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-xs font-black"></span></button>'; }).join('') + '</div>';
+        html += '<div class="space-y-2">' + matchQs[0].q.options.map(function(opt,oi){ return '<button type="button" id="matchR-'+si+'-'+oi+'" onclick="ZakirExams.pickMatchRight('+si+','+oi+')" class="w-full text-left px-3 py-3 rounded-xl border-2 border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-slate-800/60 font-bold text-sm text-slate-700 dark:text-slate-200 transition">'+esc(opt)+'</button>'; }).join('') + '</div>';
+        html += '</div></div>';
+      }
       section.questions.forEach(function (q, qi) {
+        if (q.type === 'match') return;
         var key = si + '-' + qi;
         html += '<article id="q-' + key + '" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 scroll-mt-44">' +
           '<div class="flex items-start justify-between gap-3">' +
@@ -4366,6 +4374,23 @@
   function chooseMatch(key, value) {
     if (value === '') delete answers[key]; else answers[key] = parseInt(value, 10);
     updateProgress();
+  }
+  var selectedMatch = null;
+  function paintMatch(si) {
+    currentExam.sections[si].questions.forEach(function(q,qi){
+      if (q.type!=='match') return; var key=si+'-'+qi, btn=$('matchL-'+key), tag=$('matchTag-'+key);
+      if (btn) btn.className='w-full text-left px-3 py-3 rounded-xl border-2 font-bold text-sm transition '+(selectedMatch===key?'border-teal-600 bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-200':(answers[key]!==undefined?'border-emerald-500 bg-emerald-50 dark:bg-emerald-950 text-slate-700 dark:text-slate-200':'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200'));
+      if (tag) tag.textContent = answers[key]!==undefined ? '← '+q.options[answers[key]] : '';
+    });
+    var used={}; Object.keys(answers).forEach(function(k){ if(k.split('-')[0]==String(si)) used[answers[k]]=1; });
+    var opts=(currentExam.sections[si].questions.find(function(q){return q.type==='match';})||{}).options||[];
+    opts.forEach(function(_o,oi){ var b=$('matchR-'+si+'-'+oi); if(b) b.style.opacity=used[oi]?'0.45':'1'; });
+  }
+  function pickMatchLeft(key){ selectedMatch=key; paintMatch(+key.split('-')[0]); }
+  function pickMatchRight(si,oi){
+    if(!selectedMatch || +selectedMatch.split('-')[0]!==si){ showExamToast('اختار جملة من الشمال الأول.'); return; }
+    Object.keys(answers).forEach(function(k){ if(k!==selectedMatch && +k.split('-')[0]===si && answers[k]===oi) delete answers[k]; });
+    answers[selectedMatch]=oi; var done=selectedMatch; selectedMatch=null; paintMatch(si); updateProgress();
   }
   function typeText(key, value) {
     if (String(value).trim() === '') delete answers[key]; else answers[key] = value;
@@ -5446,7 +5471,7 @@
 
   window.ZakirExams = {
     showView: showView, renderList: renderExamList, resetFilters: resetFilters,
-    start: startExam, choose: choose, chooseMatch: chooseMatch, typeText: typeText,
+    start: startExam, choose: choose, chooseMatch: chooseMatch, pickMatchLeft: pickMatchLeft, pickMatchRight: pickMatchRight, typeText: typeText,
     jumpSection: jumpSection, toggleTimer: toggleTimer, submit: submitExam,
     closeBlankModal: closeBlankModal, goFirstBlank: goFirstBlank, submitAnyway: submitAnyway,
     retry: retry, backToList: backToList, shareExam: shareExam, shareResult: shareResult,
